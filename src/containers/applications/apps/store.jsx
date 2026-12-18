@@ -5,6 +5,7 @@ import "./assets/store.scss";
 import axios from "axios";
 import storedata from "./assets/store.json";
 import { installApp } from "../../../actions";
+import { fixStoreApp } from "../../../utils/apps";
 import { useTranslation } from "react-i18next";
 
 const geneStar = (item, rv = 0) => {
@@ -40,7 +41,7 @@ export const MicroStore = () => {
   const [tab, setTab] = useState("sthome");
   const [page, setPage] = useState(0);
   const [opapp, setOpapp] = useState(storedata[0]);
-  const [storeapps, setApps] = useState(storedata);
+  const [storeapps, setApps] = useState(storedata.map(fixStoreApp));
   const [fetchState, setFetch] = useState(0);
   const dispatch = useDispatch();
   const { t, i18n } = useTranslation();
@@ -123,7 +124,7 @@ export const MicroStore = () => {
         .get(url)
         .then((res) => res.data)
         .then((data) => {
-          if (data) setApps(data);
+          if (Array.isArray(data)) setApps(data.map(fixStoreApp));
         })
         .catch((err) => {
           console.log(err);
