@@ -4,6 +4,7 @@ import { Icon, Image, ToolBar, LazyComponent } from "../../../utils/general";
 import "./assets/store.scss";
 import axios from "axios";
 import storedata from "./assets/store.json";
+import storeextra from "./assets/store-extra.json";
 import { installApp } from "../../../actions";
 import { fixStoreApp, mergeStoreApps } from "../../../utils/storeFixes";
 import { useTranslation } from "react-i18next";
@@ -34,7 +35,7 @@ const emap = (v) => {
 };
 
 // Bundled catalog entries, shown before the fetched list arrives.
-const localStore = storedata.map(fixStoreApp);
+const localStore = storedata.concat(storeextra).map(fixStoreApp);
 
 export const MicroStore = () => {
   const apps = useSelector((state) => state.apps);
@@ -128,7 +129,7 @@ export const MicroStore = () => {
         .then((res) => res.data)
         .then((data) => {
           if (Array.isArray(data))
-            setApps(mergeStoreApps(data, storedata).map(fixStoreApp));
+            setApps(mergeStoreApps(data, storeextra).map(fixStoreApp));
         })
         .catch((err) => {
           console.log(err);

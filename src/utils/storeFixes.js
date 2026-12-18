@@ -58,9 +58,23 @@ export const fixInstalledApps = (installed) => {
   return fixed;
 };
 
+const storeUrlKey = (url) => {
+  if (!url) return "";
+  return String(url)
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, "")
+    .replace(/^www\./, "")
+    .replace(/\/+$/, "");
+};
+
 // Append local Store entries that the fetched catalog does not contain yet.
 export const mergeStoreApps = (remoteApps, localApps) => {
-  const seen = new Set(remoteApps.map((a) => a && a.data && a.data.url));
-  const extra = localApps.filter((a) => a && a.data && !seen.has(a.data.url));
+  const seen = new Set(
+    remoteApps.map((a) => storeUrlKey(a && a.data && a.data.url)),
+  );
+  const extra = localApps.filter(
+    (a) => a && a.data && !seen.has(storeUrlKey(a.data.url)),
+  );
   return remoteApps.concat(extra);
 };
