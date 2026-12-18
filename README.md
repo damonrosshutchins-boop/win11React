@@ -53,8 +53,11 @@ not games stay direct. The Worker rewrites game pages and CSS, injects a small
 runtime shim for dynamic requests and WebSockets, strips framing headers and
 relays `/ws/` WebSocket connections. Dead Store game links are pointed at
 working mirrors in `src/utils/storeFixes.js`. Deploy it with `npx wrangler deploy` from
-`cloudflare/game-relay/` (source: `cloudflare/game-relay/worker.mjs`). Games
-installed before this change keep their old direct URL until reinstalled.
+`cloudflare/game-relay/` (source: `cloudflare/game-relay/worker.mjs`). Cookies
+set by relayed games are scoped to `/g/<host>/`. Games installed before this
+change keep their old direct URL until reinstalled. Some games still load a
+few third-party ad, font or tracker URLs directly, and the upstream X Trench
+Run embed is broken at the source so it still fails to start.
 
 ![Home](./public/img/home.jpg)
 

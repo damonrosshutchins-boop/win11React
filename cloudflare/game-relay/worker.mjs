@@ -77,7 +77,7 @@ const STRIP_REQUEST_HEADERS = new Set([
 
 function isValidHost(host) {
   if (!host || host.length > 253) return false;
-  if (!/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:\d+)?$/.test(host))
+  if (!/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:443)?$/.test(host))
     return false;
   const name = host.split(":")[0];
   if (name === "localhost" || name.endsWith(".localhost") || name.endsWith(".local") || name.endsWith(".internal"))
@@ -104,7 +104,15 @@ function parseProxyPath(pathname) {
 
 function proxyFromReferer(request, url) {
   const referer = request.headers.get("referer") || "";
-  const match = referer.match(/\/g\/([^/?#]+)/);
+  let refererUrl;
+  try {
+    refererUrl = new URL(referer);
+  } catch {
+    return null;
+  }
+  // Root-relative fallback requests must come from a page served by this Worker.
+  if (refererUrl.origin !== url.origin) return null;
+  const match = refererUrl.pathname.match(/^\/g\/([^/?#]+)/);
   if (!match) return null;
   let host;
   try {
@@ -289,7 +297,7 @@ function decodeText(bytes, contentType) {
   }
 }
 
-function rewriteCookie(cookie) {
+function rewriteCookie(cookie, host) {
   const parts = cookie.split(";").map((part) => part.trim()).filter(Boolean);
   const kept = [];
   let hasPath = false;
@@ -299,7 +307,10 @@ function rewriteCookie(cookie) {
     const lower = part.toLowerCase();
     if (lower.startsWith("domain=")) continue;
     if (lower.startsWith("path=")) {
-      kept.push("Path=/");
+      let cookiePath = part.slice(5).trim() || "/";
+      if (!cookiePath.startsWith("/")) cookiePath = "/" + cookiePath;
+      // Scope cookies to this game's relay prefix so games cannot read each other's cookies.
+      kept.push("Path=" + PROXY_PREFIX + host + cookiePath);
       hasPath = true;
       continue;
     }
@@ -308,12 +319,12 @@ function rewriteCookie(cookie) {
     if (lower.replace(/\s+/g, "") === "samesite=none") sameSiteNone = true;
     kept.push(part);
   }
-  if (!hasPath) kept.push("Path=/");
+  if (!hasPath) kept.push("Path=" + PROXY_PREFIX + host + "/");
   if (sameSiteNone && !hasSecure) kept.push("Secure");
   return kept.join("; ");
 }
 
-function cleanHeaders(source, { dropValidators = false } = {}) {
+function cleanHeaders(source, host, { dropValidators = false } = {}) {
   const headers = new Headers();
   for (const [key, value] of source) {
     const lower = key.toLowerCase();
@@ -332,7 +343,7 @@ function cleanHeaders(source, { dropValidators = false } = {}) {
     const single = source.get("set-cookie");
     if (single) cookies = [single];
   }
-  for (const cookie of cookies) headers.append("set-cookie", rewriteCookie(cookie));
+  for (const cookie of cookies) headers.append("set-cookie", rewriteCookie(cookie, host));
   return headers;
 }
 
@@ -378,7 +389,7 @@ async function proxyHttp(request, host, pathWithQuery) {
   }
   if (upstream.status >= 300 && upstream.status < 400) {
     const location = upstream.headers.get("location");
-    const responseHeaders = cleanHeaders(upstream.headers);
+    const responseHeaders = cleanHeaders(upstream.headers, host);
     if (location) {
       try {
         const next = new URL(location, target);
@@ -397,13 +408,13 @@ async function proxyHttp(request, host, pathWithQuery) {
     if (buffer.byteLength <= MAX_REWRITE_BYTES) {
       const text = decodeText(new Uint8Array(buffer), contentType);
       const body = isHtml ? rewriteHtml(text, host) : rewriteCssUrls(text, host);
-      const responseHeaders = cleanHeaders(upstream.headers, { dropValidators: true });
+      const responseHeaders = cleanHeaders(upstream.headers, host, { dropValidators: true });
       responseHeaders.set("content-type", contentType.split(";")[0].trim() + "; charset=utf-8");
       responseHeaders.set("cache-control", "no-store");
       return new Response(body, { status: 200, statusText: upstream.statusText, headers: responseHeaders });
     }
   }
-  const responseHeaders = cleanHeaders(upstream.headers);
+  const responseHeaders = cleanHeaders(upstream.headers, host);
   return new Response(upstream.body, { status: upstream.status, statusText: upstream.statusText, headers: responseHeaders });
 }
 
@@ -442,6 +453,12 @@ export default {
       });
     }
     const wantsUpgrade = (request.headers.get("upgrade") || "").toLowerCase() === "websocket";
+    if (ws && !wantsUpgrade) {
+      return new Response("win11-game-relay: websocket upgrade required\n", {
+        status: 426,
+        headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
+      });
+    }
     if (ws || wantsUpgrade) {
       try {
         return await proxyWebSocket(request, host, pathWithQuery);

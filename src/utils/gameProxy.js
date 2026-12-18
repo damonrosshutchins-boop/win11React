@@ -10,9 +10,6 @@ export const normalizeGameUrl = (url) => {
   return url.replace(/^(?:https?:\/\/)+(?=https?:\/\/)/i, "");
 };
 
-export const isGameRelayUrl = (url) =>
-  typeof url === "string" && url.startsWith(GAME_RELAY_ORIGIN + "/g/");
-
 // Turn a game URL into a relay URL. Already-relayed URLs come back unchanged,
 // so the helper is safe to run more than once.
 export const gameRelayUrl = (url) => {
