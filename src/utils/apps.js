@@ -1,52 +1,11 @@
+import { fixInstalledApps } from "./storeFixes";
+
 export const gene_name = () =>
   Math.random().toString(36).substring(2, 10).toUpperCase();
 
-// Store entries from the upstream catalog that point at retired hosts.
-const STORE_URL_FIXES = {
-  "d2yh0uqycmhzn9.cloudfront.net": "https://www.miniplay.com/embed/x-trench-run",
-};
-const DEAD_STORE_HOSTS = [
-  "d2yh0uqycmhzn9.cloudfront.net",
-  "d326lupd521z61.cloudfront.net",
-];
-
-const urlHost = (url) => {
-  try {
-    return new URL(url).hostname;
-  } catch (e) {
-    return null;
-  }
-};
-
-// Point dead store links at a working host and drop dead gallery images.
-export const fixStoreApp = (app) => {
-  var data = app && app.data;
-  if (!data) return app;
-
-  var url = data.url,
-    gallery = data.gallery,
-    changed = false;
-
-  var host = urlHost(url);
-  if (host && STORE_URL_FIXES[host]) {
-    url = STORE_URL_FIXES[host];
-    changed = true;
-  }
-
-  if (Array.isArray(gallery)) {
-    var liveGallery = gallery.filter(
-      (x) => DEAD_STORE_HOSTS.indexOf(urlHost(x)) == -1,
-    );
-    if (liveGallery.length != gallery.length) {
-      gallery = liveGallery;
-      changed = true;
-    }
-  }
-
-  return changed ? { ...app, data: { ...data, url, gallery } } : app;
-};
-
-let installed = JSON.parse(localStorage.getItem("installed") || "[]");
+let installed = fixInstalledApps(
+  JSON.parse(localStorage.getItem("installed") || "[]"),
+);
 
 const apps = [
   {
@@ -347,16 +306,9 @@ const apps = [
   },
 ];
 
-let installedChanged = false;
 for (let i = 0; i < installed.length; i++) {
-  var fixedApp = fixStoreApp(installed[i]);
-  if (fixedApp !== installed[i]) {
-    installed[i] = fixedApp;
-    installedChanged = true;
-  }
   installed[i].action = gene_name();
   apps.push(installed[i]);
 }
-if (installedChanged) localStorage.setItem("installed", JSON.stringify(installed));
 
 export default apps;

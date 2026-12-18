@@ -5,7 +5,7 @@ import "./assets/store.scss";
 import axios from "axios";
 import storedata from "./assets/store.json";
 import { installApp } from "../../../actions";
-import { fixStoreApp } from "../../../utils/apps";
+import { fixStoreApp } from "../../../utils/storeFixes";
 import { useTranslation } from "react-i18next";
 
 const geneStar = (item, rv = 0) => {
@@ -40,7 +40,7 @@ export const MicroStore = () => {
   const hide = useSelector((state) => state.apps.store.hide);
   const [tab, setTab] = useState("sthome");
   const [page, setPage] = useState(0);
-  const [opapp, setOpapp] = useState(storedata[0]);
+  const [opapp, setOpapp] = useState(fixStoreApp(storedata[0]));
   const [storeapps, setApps] = useState(storedata.map(fixStoreApp));
   const [fetchState, setFetch] = useState(0);
   const dispatch = useDispatch();
@@ -196,7 +196,9 @@ export const MicroStore = () => {
             {page == 1 ? (
               <DownPage
                 action={action}
-                apps={(storeapps.length && storeapps) || storedata}
+                apps={
+                  (storeapps.length && storeapps) || storedata.map(fixStoreApp)
+                }
               />
             ) : null}
             {page == 2 ? <DetailPage app={opapp} /> : null}
