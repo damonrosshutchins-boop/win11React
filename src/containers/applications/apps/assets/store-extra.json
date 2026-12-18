@@ -86,5 +86,27 @@
       "desc": "A fan-made Hollow Knight web port, version 1.2.\nThe game loads automatically; wait for the first download. The game files load through raw.githack, so the first start can take a while.",
       "feat": "Fan-made web port, V1.2\nLoads automatically on open\nLarge download on first start"
     }
+  },
+  {
+    "name": "CRACK",
+    "icon": "https://opengraph.githubassets.com/1/nawsif/crack-web",
+    "type": "game",
+    "data": {
+      "type": "IFrame",
+      "url": "https://crack.zaddy.space/",
+      "desc": "Browser port of CRACK, the co-op incremental adventure about cracking open a giant egg. Work through the lab, break the shell and find out what waits inside.\nThe game files are very large, so wait on the loading screen until it reaches 100%. The first load can take one to two minutes.",
+      "feat": "Browser port of CRACK\nSolo or co-op rooms\nStreams split game files on first load"
+    }
+  },
+  {
+    "name": "Eggs for Bart",
+    "icon": "https://opengraph.githubassets.com/1/Vanta-git/egg-fior-bart",
+    "type": "game",
+    "data": {
+      "type": "IFrame",
+      "url": "https://raw.githack.com/Vanta-git/egg-fior-bart/main/index.html",
+      "desc": "Eggs for Bart is a Simpsons parody horror game by Fleebs. In Chapter 1 you play as Homer and must collect two dozen eggs for Bart. Marge, Lisa and the rest of the family want the eggs too and will chase you.\nLater chapters follow Ned Flanders and Chief Wiggum as they look into the missing family.",
+      "feat": "Simpsons parody horror game\nThree chapters: Homer, Ned Flanders and Chief Wiggum\nFan-made browser port of the Fleebs game"
+    }
   }
 ]

@@ -98,7 +98,7 @@ export const fixStoreApp = (app) => {
     ? {
         ...app,
         ...(gameRelay ? { gameRelay: true } : null),
-        data: { ...data, url, gallery },
+        data: { ...data, url, ...(Array.isArray(gallery) ? { gallery } : null) },
       }
     : app;
 };

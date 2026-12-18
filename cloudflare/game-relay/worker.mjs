@@ -45,6 +45,9 @@ const STRIP_RESPONSE_HEADERS = new Set([
   "keep-alive",
   "alt-svc",
   "server-timing",
+  // Games may use service workers (CRACK streams its split files), but
+  // stripping this header keeps their scope inside their own /g/<host>/ path.
+  "service-worker-allowed",
   "set-cookie",
 ]);
 
@@ -201,7 +204,6 @@ function buildShim(host) {
     "try{if(window.WebSocket){window.WebSocket=new Proxy(window.WebSocket,{construct:function(T,args){try{args[0]=toWs(args[0])}catch(e){}return new T(args[0],args[1])}})}}catch(e){}" +
     "try{if(window.EventSource){window.EventSource=new Proxy(window.EventSource,{construct:function(T,args){try{args[0]=toHttp(args[0])}catch(e){}return new T(args[0],args[1])}})}}catch(e){}" +
     "try{if(window.Worker){window.Worker=new Proxy(window.Worker,{construct:function(T,args){try{args[0]=toHttp(args[0])}catch(e){}return new T(args[0],args[1])}})}}catch(e){}" +
-    "try{if(navigator.serviceWorker){navigator.serviceWorker.register=function(){return Promise.resolve({scope:location.origin+P,updateViaCache:\"none\",installing:null,waiting:null,active:null,addEventListener:function(){},removeEventListener:function(){},unregister:function(){return Promise.resolve(true)}})}}}catch(e){}" +
     "try{var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){try{if(typeof v===\"string\"&&/^(src|href|poster|background|action|data-src)$/i.test(n))v=toHttp(v)}catch(e){}return sa.call(this,n,v)}}catch(e){}" +
     "try{var ps=history.pushState,rs=history.replaceState;" +
     'function fs(u){try{var a=new URL(String(u),document.baseURI);if(a.origin===O&&a.pathname.indexOf("/g/")!==0&&a.pathname.indexOf("/ws/")!==0)return O+P+a.pathname+a.search+a.hash}catch(e){}return u}' +

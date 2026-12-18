@@ -54,10 +54,13 @@ runtime shim for dynamic requests and WebSockets, strips framing headers and
 relays `/ws/` WebSocket connections. Dead Store game links are pointed at
 working mirrors in `src/utils/storeFixes.js`. Deploy it with `npx wrangler deploy` from
 `cloudflare/game-relay/` (source: `cloudflare/game-relay/worker.mjs`). Cookies
-set by relayed games are scoped to `/g/<host>/`. Games installed before this
-change keep their old direct URL until reinstalled. Some games still load a
-few third-party ad, font or tracker URLs directly, and the upstream X Trench
-Run embed is broken at the source so it still fails to start.
+set by relayed games are scoped to `/g/<host>/`. Game service workers are
+allowed only inside the game's `/g/<host>/` path, because the Worker strips
+`Service-Worker-Allowed`; CRACK uses one to stream its split game files.
+Games installed before this change keep their old direct URL until
+reinstalled. Some games still load a few third-party ad, font or tracker URLs
+directly, and the upstream X Trench Run embed is broken at the source so it
+still fails to start.
 
 ![Home](./public/img/home.jpg)
 
