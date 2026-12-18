@@ -1012,7 +1012,7 @@
   "playlist": [
     {
       "type": "play",
-      "img": "/img/asset/hindi.jpg",
+      "img": "img/asset/hindi.jpg",
       "name": "Hindi",
       "desc": "Created by blueedge",
       "data": [
@@ -1039,7 +1039,7 @@
     },
     {
       "type": "play",
-      "img": "/img/asset/english.jpg",
+      "img": "img/asset/english.jpg",
       "name": "English",
       "desc": "Created by blueedge",
       "data": [
@@ -1065,7 +1065,7 @@
     },
     {
       "type": "play",
-      "img": "/img/asset/community.jpg",
+      "img": "img/asset/community.jpg",
       "name": "Community",
       "desc": "Created by community",
       "data": [

@@ -10,7 +10,7 @@ const config = ({ mode }) => {
         registerType: "autoUpdate",
       }),
     ],
-    base: "",
+    base: "/win11React/",
     define: {
       "process.env.NODE_ENV": `"${mode}"`,
     },
