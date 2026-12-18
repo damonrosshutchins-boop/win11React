@@ -27,6 +27,9 @@ https://win11react-docs.andrewstech.me/
 
 #### Live Experience🌈: [win11.blueedge.me](https://win11.blueedge.me)
 
+#### GitHub Pages (this fork): [damonrosshutchins-boop.github.io/win11React](https://damonrosshutchins-boop.github.io/win11React/)
+
+
 ![Home](./public/img/home.jpg)
 
 ## Translation
