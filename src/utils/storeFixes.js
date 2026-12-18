@@ -57,3 +57,10 @@ export const fixInstalledApps = (installed) => {
   if (changed) localStorage.setItem("installed", JSON.stringify(fixed));
   return fixed;
 };
+
+// Append local Store entries that the fetched catalog does not contain yet.
+export const mergeStoreApps = (remoteApps, localApps) => {
+  const seen = new Set(remoteApps.map((a) => a && a.data && a.data.url));
+  const extra = localApps.filter((a) => a && a.data && !seen.has(a.data.url));
+  return remoteApps.concat(extra);
+};

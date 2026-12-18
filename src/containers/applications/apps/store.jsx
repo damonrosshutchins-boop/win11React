@@ -5,7 +5,7 @@ import "./assets/store.scss";
 import axios from "axios";
 import storedata from "./assets/store.json";
 import { installApp } from "../../../actions";
-import { fixStoreApp } from "../../../utils/storeFixes";
+import { fixStoreApp, mergeStoreApps } from "../../../utils/storeFixes";
 import { useTranslation } from "react-i18next";
 
 const geneStar = (item, rv = 0) => {
@@ -33,6 +33,9 @@ const emap = (v) => {
   return v / 11;
 };
 
+// Bundled catalog entries, shown before the fetched list arrives.
+const localStore = storedata.map(fixStoreApp);
+
 export const MicroStore = () => {
   const apps = useSelector((state) => state.apps);
   const queryParams = new URLSearchParams(window.location.search);
@@ -40,8 +43,8 @@ export const MicroStore = () => {
   const hide = useSelector((state) => state.apps.store.hide);
   const [tab, setTab] = useState("sthome");
   const [page, setPage] = useState(0);
-  const [opapp, setOpapp] = useState(fixStoreApp(storedata[0]));
-  const [storeapps, setApps] = useState(storedata.map(fixStoreApp));
+  const [opapp, setOpapp] = useState(localStore[0]);
+  const [storeapps, setApps] = useState(localStore);
   const [fetchState, setFetch] = useState(0);
   const dispatch = useDispatch();
   const { t, i18n } = useTranslation();
@@ -124,7 +127,8 @@ export const MicroStore = () => {
         .get(url)
         .then((res) => res.data)
         .then((data) => {
-          if (Array.isArray(data)) setApps(data.map(fixStoreApp));
+          if (Array.isArray(data))
+            setApps(mergeStoreApps(data, storedata).map(fixStoreApp));
         })
         .catch((err) => {
           console.log(err);
@@ -197,7 +201,7 @@ export const MicroStore = () => {
               <DownPage
                 action={action}
                 apps={
-                  (storeapps.length && storeapps) || storedata.map(fixStoreApp)
+                  (storeapps.length && storeapps) || localStore
                 }
               />
             ) : null}
