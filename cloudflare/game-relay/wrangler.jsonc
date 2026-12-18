@@ -1,0 +1,9 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "win11-game-relay",
+  "main": "worker.mjs",
+  "compatibility_date": "2025-03-10",
+  "observability": { "enabled": true },
+  "workers_dev": true,
+  "preview_urls": false
+}

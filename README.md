@@ -40,6 +40,22 @@ there are no game-library links and no arcade password gate. Start-menu
 not rename the outer win11React tab. The proxy runtime is built from Mercury
 Workshop packages under AGPL-3.0-only; see `public/search/THIRD-PARTY-NOTICES.txt`.
 
+#### Store game relay (this fork): [win11-game-relay.damonrosshutchins.workers.dev](https://win11-game-relay.damonrosshutchins.workers.dev/)
+
+Store games open through the Cloudflare Worker in `cloudflare/game-relay/`,
+not through Seuss Search and not directly at the game host.
+`src/utils/gameProxy.js` turns a game URL into
+`https://win11-game-relay.damonrosshutchins.workers.dev/g/<host>/<path>`, and
+`src/utils/storeFixes.js` applies that to the fetched Store catalog, the
+bundled extra games and games installed from the Store. The `gameRelay`
+marker keeps the relay URL in the saved installed copy; Store apps that are
+not games stay direct. The Worker rewrites game pages and CSS, injects a small
+runtime shim for dynamic requests and WebSockets, strips framing headers and
+relays `/ws/` WebSocket connections. Dead Store game links are pointed at
+working mirrors in `src/utils/storeFixes.js`. Deploy it with `npx wrangler deploy` from
+`cloudflare/game-relay/` (source: `cloudflare/game-relay/worker.mjs`). Games
+installed before this change keep their old direct URL until reinstalled.
+
 ![Home](./public/img/home.jpg)
 
 ## Translation
