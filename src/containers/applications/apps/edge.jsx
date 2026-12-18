@@ -1,106 +1,37 @@
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { useSelector, useDispatch } from "react-redux";
-import { Icon, ToolBar, LazyComponent } from "../../../utils/general";
+import { ToolBar } from "../../../utils/general";
+
+// The Browser app is the bundled Seuss Search v3 page (public/search). It is a
+// search-driven browser: queries start at DuckDuckGo (then Bing and Mojeek) and
+// pages load through a Wisp relay with Scramjet and two proxy engines, libcurl
+// and Epoxy. The page registers its own service worker under /search/, so it
+// works beside the Windows 11 PWA worker.
+const SEARCH_PAGE = `${import.meta.env.BASE_URL}search/index.html`;
 
 export const EdgeMenu = () => {
   const wnapp = useSelector((state) => state.apps.edge);
-  const [url, setUrl] = useState("https://www.google.com/?igu=1");
-  const [ierror, setErr] = useState(true);
-  const [isTyping, setTyping] = useState(false);
-  const [hist, setHist] = useState(["https://bing.com", "https://bing.com"]);
   const dispatch = useDispatch();
-
-  const iframes = {
-    "https://www.google.com/webhp?igu=1": "Google",
-    "https://bing.com": "Bing",
-    "https://www.youtube.com/embed/m0EHSoZzHEA": "Youtube",
-    "https://blueedge.me": "blueedge",
-    "https://andrewstech.me": "\nandrewstech",
-    "https://blueedge.me/unescape": "Unescape",
-    "https://win11.blueedge.me": "Inception",
-    "https://open.spotify.com/embed/user/jhfivkgdtg4s97pwbo1rbvr9v/playlist/6IdR78TOog83PV4XhLDvWN":
-      "Spotify",
-    "https://bluelab.blueedge.me": "BlueLab",
-    "https://othello.blueedge.me": "Othello",
-  };
-
-  const favicons = {
-    "https://andrewstech.me":
-      "https://avatars.githubusercontent.com/u/45342431",
-  };
-
-  const isValidURL = (string) => {
-    var res = string.match(
-      /(http(s)?:\/\/.)?(www\.)?[-a-zA-Z0-9@:%._\+~#=]{2,256}\.[a-z]{2,6}\b([-a-zA-Z0-9@:%_\+.~#?&//=]*)/g,
-    );
-    return res !== null;
-  };
-
-  const action = (e) => {
-    var iframe = document.getElementById("isite");
-    var x = e.target && e.target.dataset.payload;
-
-    if (iframe && x == 0) {
-      iframe.src = iframe.src;
-    } else if (iframe && x == 1) {
-      setHist([url, "https://www.bing.com"]);
-      setUrl("https://www.bing.com");
-      setTyping(false);
-    } else if (iframe && x == 2) {
-      setHist([url, "https://www.google.com/webhp?igu=1"]);
-      setUrl("https://www.google.com/webhp?igu=1");
-      setTyping(false);
-    } else if (iframe && x == 3) {
-      if (e.key === "Enter") {
-        var qry = e.target.value;
-
-        if (isValidURL(qry)) {
-          if (!qry.startsWith("http")) {
-            qry = "https://" + qry;
-          }
-        } else {
-          qry = "https://www.bing.com/search?q=" + qry;
-        }
-
-        e.target.value = qry;
-        setHist([hist[0], qry]);
-        setUrl(qry);
-        setTyping(false);
-      }
-    } else if (x == 4) {
-      setUrl(hist[0]);
-      setTyping(false);
-    } else if (x == 5) {
-      setUrl(hist[1]);
-      setTyping(false);
-    } else if (x == 6) {
-      var tmp = e.target.dataset.url;
-      setHist([url, tmp]);
-      setUrl(tmp);
-      setTyping(false);
-    }
-  };
-
-  const typing = (e) => {
-    if (!isTyping) {
-      setTyping(true);
-      console.log([url, url]);
-      setHist([url, url]);
-    }
-    setUrl(e.target.value);
-  };
-
-  const handleFailed = () => {
-    setErr(false);
-  };
+  // Load the search page the first time the window opens, then keep it
+  // mounted while the window is minimized so the current page is not lost.
+  const [opened, setOpened] = useState(!wnapp.hide);
+  const [src, setSrc] = useState(SEARCH_PAGE);
 
   useEffect(() => {
-    if (wnapp.url) {
-      setTyping(false);
-      setUrl(wnapp.url);
-      dispatch({ type: "EDGELINK" });
-    }
-  });
+    if (!wnapp.hide) setOpened(true);
+  }, [wnapp.hide]);
+
+  // "Search online" in the Start menu and `start <url|query>` in Terminal send
+  // a URL or a query here through EDGELINK. The search page accepts either in
+  // ?q= and decides between a direct visit and a web search.
+  useEffect(() => {
+    if (!wnapp.url) return;
+    setOpened(true);
+    setSrc(
+      `${SEARCH_PAGE}?q=${encodeURIComponent(wnapp.url)}&go=${Date.now()}`
+    );
+    dispatch({ type: "EDGELINK" });
+  }, [wnapp.url]);
 
   return (
     <div
@@ -121,129 +52,20 @@ export const EdgeMenu = () => {
         name="Browser"
         float
       />
-      <div className="windowScreen flex flex-col">
-        <div className="overTool flex">
-          <Icon src={wnapp.icon} width={14} margin="0 6px" />
-          <div className="btab">
-            <div>New Tab</div>
-            <Icon
-              fafa="faTimes"
-              click={wnapp.action}
-              payload="close"
-              width={10}
-            />
-          </div>
-        </div>
+      <div className="windowScreen flex flex-col" data-dock="true">
         <div className="restWindow flex-grow flex flex-col">
-          <div className="addressBar w-full h-10 flex items-center">
-            <Icon
-              className="edgenavicon"
-              src="left"
-              onClick={action}
-              payload={4}
-              width={14}
-              ui
-              margin="0 8px"
-            />
-            <Icon
-              className="edgenavicon"
-              src="right"
-              onClick={action}
-              payload={5}
-              width={14}
-              ui
-              margin="0 8px"
-            />
-            <Icon
-              fafa="faRedo"
-              onClick={action}
-              payload={0}
-              width={14}
-              margin="0 8px"
-            />
-            <Icon
-              fafa="faHome"
-              onClick={action}
-              payload={1}
-              width={18}
-              margin="0 16px"
-            />
-            <div className="addCont relative flex items-center">
-              <input
-                className="w-full h-6 px-4"
-                onKeyDown={action}
-                onChange={typing}
-                data-payload={3}
-                value={url}
-                placeholder="Type url or a query to search"
-                type="text"
-              />
-              <Icon
-                className="z-1 handcr"
-                src="google"
-                ui
-                onClick={action}
-                payload={2}
-                width={14}
-                margin="0 10px"
-              />
-            </div>
-          </div>
-          <div className="w-full bookbar py-2">
-            <div className="flex">
-              {Object.keys(iframes).map((mark, i) => {
-                return (
-                  <div
-                    key={i}
-                    className="flex handcr items-center ml-2 mr-1 prtclk"
-                    onClick={action}
-                    data-payload={6}
-                    data-url={mark}
-                  >
-                    <Icon
-                      className="mr-1"
-                      ext
-                      width={16}
-                      src={
-                        iframes[mark][0] != "\n"
-                          ? new URL(mark).origin + "/favicon.ico"
-                          : favicons[mark]
-                      }
-                    />
-                    <div className="text-xs">{iframes[mark].trim()}</div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-          <div className="siteFrame flex-grow overflow-hidden">
-            <LazyComponent show={!wnapp.hide}>
+          <div className="flex-grow overflow-hidden">
+            {opened ? (
               <iframe
-                src={!isTyping ? url : hist[0]}
-                id="isite"
-                frameborder="0"
+                id="seussSearch"
+                title="Seuss Search"
+                src={src}
+                allow="autoplay; fullscreen; clipboard-write; encrypted-media; picture-in-picture"
+                allowFullScreen
                 className="w-full h-full"
-                title="site"
+                frameBorder="0"
               ></iframe>
-            </LazyComponent>
-
-            <div
-              className={`bg-blue-100 w-64 rounded dpShad p-2 absolute bottom-0 right-0 my-4 mx-12 transition-all ${
-                ierror ? "opacity-100" : "opacity-0 pointer-events-none"
-              }`}
-            >
-              <div
-                className="absolute bg-red-400 m-1 text-red-900 text-xs px-1 font-bold handcr top-0 right-0 rounded hover:bg-red-500"
-                onClick={handleFailed}
-              >
-                x
-              </div>
-              <div className="text-gray-800 text-xs font-medium">
-                If it shows <b>"Refused to connect"</b>, then{" "}
-                <b>that website doesn't allow </b>
-                other websites to show their content. <b>I cannot fix it</b>.
-              </div>
-            </div>
+            ) : null}
           </div>
         </div>
       </div>

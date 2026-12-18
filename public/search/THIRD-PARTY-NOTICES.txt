@@ -1,0 +1,24 @@
+Third-party proxy runtime in this folder
+========================================
+
+The search page (index.html, search-client.js, proxy-*.js, sw.js, mono.css,
+mono-effects.js, cloak.js and blob-cloak.js) is the Seuss Search v3 page from
+https://github.com/damonrosshutchins-boop/Dr-seuss-Moives-Games-test, with its
+arcade library links, game shelf and password gate removed.
+
+The folders scram/, controller/, utils/, libcurl/ and epoxy/ are built copies
+of these Mercury Workshop packages, licensed under AGPL-3.0-only:
+
+  @mercuryworkshop/scramjet 2.1.0            AGPL-3.0-only
+  @mercuryworkshop/scramjet-controller 0.1.0 AGPL-3.0-only
+  @mercuryworkshop/scramjet-utils 0.0.3      AGPL-3.0-only
+  @mercuryworkshop/libcurl-transport 2.0.6   AGPL-3.0-only
+  @mercuryworkshop/epoxy-transport 3.0.2     AGPL-3.0-only
+
+Upstream sources:
+  https://github.com/MercuryWorkshop/scramjet
+  https://github.com/MercuryWorkshop/libcurl-transport
+  https://github.com/MercuryWorkshop/epoxy-transport
+
+The default relay is the public community Wisp server at
+wss://wisp.freewisp.org/, which this repository does not operate.

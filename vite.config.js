@@ -8,6 +8,13 @@ const config = ({ mode }) => {
       react(),
       VitePWA({
         registerType: "autoUpdate",
+        workbox: {
+          // public/search is the Seuss Search proxy page: it ships its own
+          // runtime and service worker, so keep it out of the React precache
+          // and never answer its navigations with the React app shell.
+          globIgnores: ["search/**"],
+          navigateFallbackDenylist: [/\/search\//],
+        },
       }),
     ],
     base: "/win11React/",

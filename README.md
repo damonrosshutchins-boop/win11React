@@ -29,6 +29,16 @@ https://win11react-docs.andrewstech.me/
 
 #### GitHub Pages (this fork): [damonrosshutchins-boop.github.io/win11React](https://damonrosshutchins-boop.github.io/win11React/)
 
+#### Seuss Search proxy (this fork): [damonrosshutchins-boop.github.io/win11React/search/](https://damonrosshutchins-boop.github.io/win11React/search/)
+
+The Browser app opens Seuss Search v3, the search-driven relay browser from
+[Dr-seuss-Moives-Games-test](https://github.com/damonrosshutchins-boop/Dr-seuss-Moives-Games-test),
+bundled under `public/search/`. It is the search page and proxy engines only:
+there are no game-library links and no arcade password gate. Start-menu
+**Search online** passes its query to the same page. The proxy runtime is built
+from Mercury Workshop packages under AGPL-3.0-only; see
+`public/search/THIRD-PARTY-NOTICES.txt`.
+
 ![Home](./public/img/home.jpg)
 
 ## Translation

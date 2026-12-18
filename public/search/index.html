@@ -1,0 +1,1196 @@
+<!DOCTYPE html>
+<!-- Seuss Search v3, win11React copy: the relay browser and proxy engines
+     only. No arcade library links, game shelf or password gate. -->
+<html lang="en" data-surface="search">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seuss Search v3</title>
+<meta name="theme-color" content="#070707">
+<meta name="referrer" content="no-referrer">
+<!-- Do not preconnect or preload the relay here: the search module adds the
+     hints from primeRelay() once the page has started. The built-in relay is a
+     community Wisp server, not a Workers or Render host: both of those egress
+     networks can refuse Cloudflare-fronted sites. -->
+<script src="./blob-cloak.js"></script><script src="./cloak.js"></script>
+<style>
+  /* Seuss Search v3 base rules. mono.css supplies the monochrome edition and
+     the particle field; these rules keep the page's own layout and behaviour. */
+  :root{color-scheme:light}
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;overflow:hidden;color:var(--a-ink);
+    background:
+      radial-gradient(circle at 18% 12%,rgba(255,255,255,.85) 0 2px,transparent 3px),
+      radial-gradient(circle at 72% 26%,rgba(255,255,255,.7) 0 2.5px,transparent 3.5px),
+      radial-gradient(circle at 38% 62%,rgba(255,255,255,.65) 0 2px,transparent 3px),
+      radial-gradient(circle at 86% 74%,rgba(255,255,255,.75) 0 2px,transparent 3px),
+      linear-gradient(180deg,var(--a-sky-soft),var(--a-sky-shade));
+    background-size:340px 340px,420px 420px,380px 380px,460px 460px,100% 100%;
+    background-attachment:fixed;
+    font-family:"Josefin Sans","Segoe UI",system-ui,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+  button,input{font:inherit;color:inherit}
+  button{cursor:pointer;border:0;background:none}
+  :focus-visible{outline:2px solid var(--a-blue);outline-offset:3px}
+
+  /* ---------- chrome ---------- */
+  .app{position:relative;z-index:2;display:flex;flex-direction:column;height:100dvh}
+  /* The stage owns the scrolling, so the disclaimer bar stays at the bottom of
+     the screen instead of being pushed past the fold by the landing. */
+  .stage{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow-y:auto}
+  .stage > .landing{flex:0 0 auto}
+  .bar{display:flex;align-items:center;gap:12px;padding:14px clamp(12px,2.2vw,24px);
+    border-bottom:1px solid var(--a-line);background:var(--a-card);backdrop-filter:blur(12px)}
+  .brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--a-ink);flex:0 0 auto}
+  .mark{display:grid;place-items:center;width:34px;height:34px;border-radius:11px;font-size:16px;
+    color:var(--a-blue);background:var(--a-badge);border:1px solid var(--a-line)}
+  .brand b{font-size:15px;letter-spacing:.3px;font-weight:800}
+  .brand b span{font-weight:400;color:var(--a-mut)}
+  .pill{font-size:10px;font-weight:800;letter-spacing:1.4px;padding:3px 7px;border-radius:999px;
+    color:var(--a-blue);border:1px solid var(--a-line);background:var(--a-white)}
+  .addr{flex:1 1 auto;display:flex;align-items:center;gap:8px;min-width:120px;height:42px;padding:0 8px 0 14px;
+    border:1px solid var(--a-line);border-radius:14px;background:var(--a-white);
+    box-shadow:inset 0 1px 2px rgba(33,71,110,.06);transition:border-color .2s,box-shadow .2s}
+  .addr:focus-within{border-color:var(--a-blue);box-shadow:0 0 0 3px rgba(63,127,214,.16)}
+  .addr .lock{font-size:12px;opacity:.6;filter:grayscale(1)}
+  .addr input{flex:1;min-width:0;border:0;background:none;outline:none;font-size:14px;padding:0;color:var(--a-ink)}
+  .addr button{padding:7px 14px;border-radius:10px;font-size:13px;font-weight:800;
+    background:var(--a-blue);color:var(--a-white);transition:opacity .18s}
+  .addr button:hover{opacity:.85}
+  .actions{display:flex;gap:6px;flex:0 0 auto;align-items:center}
+  .actions button,.actions a{height:38px;min-width:38px;display:inline-flex;align-items:center;justify-content:center;gap:7px;
+    padding:0 11px;border-radius:11px;border:1px solid var(--a-line);background:var(--a-white);
+    font-size:14px;color:var(--a-soft);text-decoration:none;transition:background .18s,transform .18s,border-color .18s}
+  .actions button:hover,.actions a:hover{background:var(--a-wash);border-color:var(--a-blue);color:var(--a-blue-deep);transform:translateY(-1px)}
+  .actions a{font-weight:700;font-size:13px}
+  /* The fullscreen button stays in the row as a state toggle: a blue fill says
+     the app already fills the screen. hidden must win over the row's display. */
+  .actions button[aria-pressed="true"]{background:var(--a-blue);border-color:var(--a-blue-deep);color:var(--a-white)}
+  .actions button[hidden]{display:none}
+
+  /* ---------- landing: the new-tab card layout ---------- */
+  .landing{width:min(860px,calc(100% - 24px));margin:12px auto;display:flex;flex-direction:column;gap:12px}
+  .landing .row{display:grid;gap:14px;align-items:stretch}
+  .row-top{grid-template-columns:minmax(0,1fr) 252px}
+  .row-bottom{grid-template-columns:minmax(0,1fr)}
+  .card{background:var(--a-card);border:1px solid var(--a-line);border-radius:18px;
+    box-shadow:var(--a-shadow);backdrop-filter:blur(12px)}
+  .hero-card{padding:16px 20px 14px;display:flex;flex-direction:column;gap:12px}
+  .hero-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+  .wordmark{display:flex;align-items:center;gap:9px;font-family:var(--sans);font-size:21px;
+    letter-spacing:.02em;color:var(--a-ink)}
+  .wordmark .snow{font-size:23px;line-height:1;color:var(--a-blue)}
+  .wordmark b{font-weight:800}
+  .wordmark b span{font-weight:400;color:var(--a-mut)}
+  .clock{font-family:var(--sans);font-size:14px;letter-spacing:.06em;color:var(--a-soft);white-space:nowrap}
+  .finder{position:relative;display:flex;align-items:center;gap:10px;margin:0;width:100%;
+    padding:7px 7px 7px 16px;border-radius:16px;border:1px solid var(--a-line);background:var(--a-white);
+    box-shadow:inset 0 1px 2px rgba(33,71,110,.06);transition:border-color .25s,box-shadow .25s}
+  .finder:focus-within{border-color:var(--a-blue);box-shadow:0 0 0 3px rgba(63,127,214,.16)}
+  .finder .magnifier{font-size:17px;opacity:.5}
+  .finder input{flex:1;min-width:0;height:40px;border:0;background:none;outline:none;font-size:14px;color:var(--a-ink)}
+  .finder input::placeholder{color:var(--a-placeholder)}
+  .finder button{display:grid;place-items:center;width:40px;height:40px;padding:0;border-radius:50%;
+    font-family:var(--sans);font-size:15px;font-weight:800;color:var(--a-white);background:var(--a-blue);
+    box-shadow:0 8px 16px -12px rgba(47,102,179,.9);transition:transform .18s,opacity .18s}
+  .finder button:hover{transform:translateY(-1px);opacity:.88}
+  .note{margin:0;font-size:11.5px;line-height:1.65;color:var(--a-mut)}
+  .note b{font-weight:700;color:var(--a-soft)}
+  .hero-actions{display:flex;flex-wrap:wrap;align-items:center;gap:9px}
+  .cta{padding:10px 18px;border-radius:999px;background:var(--a-blue);color:var(--a-white);
+    font-size:13px;font-weight:800;text-decoration:none;box-shadow:0 10px 20px -16px rgba(47,102,179,.95);
+    transition:transform .18s,opacity .18s}
+  .cta:hover{transform:translateY(-1px);opacity:.9}
+  .chips{display:flex;flex-wrap:wrap;gap:7px;margin:0}
+  .chips button{padding:5px 10px;border-radius:999px;border:1px solid var(--a-line-soft);background:var(--a-white);
+    color:var(--a-soft);font-size:11px;font-weight:600;transition:background .18s,color .18s,border-color .18s}
+  .chips button:hover{background:var(--a-blue);color:var(--a-white);border-color:var(--a-blue-deep)}
+  .chips .recent-label{display:inline-flex;align-items:center;font-size:10px;letter-spacing:1.4px;
+    font-weight:800;color:var(--a-mut);text-transform:uppercase;padding:0 2px}
+  kbd{font:inherit;font-size:11px;padding:2px 6px;border-radius:6px;background:var(--a-wash);color:var(--a-blue-deep)}
+  .speed{display:inline-flex;align-items:center;gap:7px;padding:6px 11px;border-radius:999px;
+    border:1px solid var(--a-line-soft);background:var(--a-white);color:var(--a-soft);font:inherit;
+    font-size:11px;cursor:pointer;transition:background .15s,color .15s,border-color .15s}
+  .speed:hover{background:transparent;color:var(--a-ink);border-color:var(--a-ink)}
+  .speed:disabled{opacity:.65;cursor:progress}
+  /* The status dot carries the reading: blue for a good link, amber when it is
+     slow, red when the relay is down. Each one has a white ring so it also
+     stays visible while the pill is hovered and turns blue. */
+  .speed::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--a-ink);
+    box-shadow:0 0 0 1.5px var(--a-white),0 0 0 2.5px rgba(243,240,233,.22)}
+  .speed[data-quality="fast"]::before{box-shadow:0 0 0 1.5px var(--a-white),0 0 9px rgba(243,240,233,.4)}
+  .speed[data-quality="ok"]::before{background:var(--a-soft)}
+  .speed[data-quality="slow"]::before{background:var(--a-slow);
+    box-shadow:0 0 0 1.5px var(--a-white),0 0 0 2.5px rgba(208,176,107,.3)}
+  .speed[data-quality="down"]::before{background:var(--a-down);
+    box-shadow:0 0 0 1.5px var(--a-white),0 0 0 2.5px rgba(209,141,128,.3)}
+  .speed:hover::before{background:var(--a-white);box-shadow:0 0 0 1.5px rgba(255,255,255,.55)}
+  .speed:hover[data-quality="slow"]::before{background:#ffd08d}
+  .speed:hover[data-quality="down"]::before{background:#ffb4a6}
+  .quick{padding:13px 13px 9px;display:flex;flex-direction:column;gap:8px}
+  .quick h2{margin:1px 0 3px;font-size:9.5px;letter-spacing:1.8px;color:var(--a-mut);font-weight:800}
+  .ql-list{display:flex;flex-direction:column;gap:6px}
+  .ql-list button{display:flex;align-items:center;gap:9px;width:100%;padding:5px 8px;border-radius:9px;
+    border:1px solid var(--a-line-soft);background:var(--a-white);color:var(--a-soft);
+    font-size:11.5px;font-weight:650;text-align:left;transition:background .15s,border-color .15s}
+  .ql-list button:hover{background:var(--a-wash);border-color:var(--a-blue)}
+  .ql-icon{flex:0 0 auto;display:grid;place-items:center;width:23px;height:23px;border-radius:0;
+    background:transparent;border:1px solid var(--a-line);color:var(--a-ink);font-size:11px;font-weight:400}
+  .ql-edit{margin-top:auto;align-self:center;padding:6px 10px;font-size:10.5px;font-weight:700;color:var(--a-mut)}
+  .ql-edit:hover{color:var(--a-blue-deep)}
+  .mini{display:flex;align-items:center;gap:11px;padding:13px 14px;text-decoration:none;color:var(--a-ink);
+    transition:transform .18s,border-color .18s}
+  .mini:hover{transform:translateY(-1px);border-color:var(--a-blue)}
+  .mini-icon{flex:0 0 auto;display:grid;place-items:center;width:34px;height:34px;border-radius:10px;
+    font-size:15px;color:var(--a-blue);background:var(--a-badge);border:1px solid var(--a-line)}
+  .mini-text{display:flex;flex-direction:column;line-height:1.3}
+  .mini-text b{font-size:13px;font-weight:800}
+  .mini-text small{font-size:10.5px;color:var(--a-mut)}
+  .mini-arrow{margin-left:auto;font-size:15px;color:var(--a-mut)}
+  .cloaked{padding:14px 18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;text-align:center}
+  .cloaked h2{margin:0;font-size:11px;letter-spacing:1.4px;font-weight:800;color:var(--a-soft)}
+  .cloaked p{margin:0;max-width:380px;font-size:10.5px;line-height:1.6;color:var(--a-mut)}
+  .ghost{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:999px;
+    border:1px solid var(--a-line);background:var(--a-white);color:var(--a-soft);
+    font-size:11px;font-weight:700;text-decoration:none;transition:background .15s,border-color .15s}
+  .ghost:hover{background:var(--a-wash);border-color:var(--a-blue);color:var(--a-blue-deep)}
+  .rows{display:flex;flex-direction:column;gap:6px;margin:0 0 10px}
+  .rows .row{display:flex;justify-content:space-between;gap:12px;font-size:11.5px;color:var(--a-soft);
+    padding:7px 10px;border:1px solid var(--a-line-soft);border-radius:9px;background:var(--a-white)}
+  .rows .row b{font-weight:600;color:var(--a-ink)}
+  .rows .row[data-state="down"]{color:var(--a-dim-soft);border-style:dashed}
+  .rows .row[data-state="down"] b{color:var(--a-dim-ink)}
+  .foot-code{font-size:10.5px;color:var(--a-mut);word-break:break-all}
+
+  /* ---------- viewport ---------- */
+  .view{flex:1;min-height:0;display:none;flex-direction:column;padding:0 clamp(8px,1.6vw,16px) 10px}
+  .view.on{display:flex}
+  .viewbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 6px;font-size:12px;color:var(--a-mut)}
+  .viewbar b{color:var(--a-ink);font-weight:700;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #frame{flex:1;width:100%;border:1px solid var(--a-line);border-radius:16px;background:var(--a-white);
+    box-shadow:0 24px 60px -40px rgba(23,52,84,.9)}
+  /* Fullscreen a page on its own: the toolbar steps aside, the frame loses its
+     border and the viewbar stays as the small label for what is on screen. */
+  #view:fullscreen{padding:0;background:var(--a-card-solid)}
+  #view:fullscreen .viewbar{padding:6px 12px;margin:0;background:var(--a-card);border-bottom:1px solid var(--a-line)}
+  /* The toolbar is out of sight in page fullscreen, so the viewbar names the
+     way out instead of leaving only the browser's own hint. */
+  #view:fullscreen .viewbar::after{content:"Esc leaves fullscreen";font-size:9px;letter-spacing:.12em;
+    text-transform:uppercase;color:var(--a-mut);white-space:nowrap}
+  #view:fullscreen #frame{border:0;border-radius:0;box-shadow:none}
+  .err{margin:10px 6px 0;padding:12px 15px;border-radius:13px;font-size:13px;line-height:1.55;
+    color:var(--a-warn-ink);border:1px solid var(--a-warn-line);background:var(--a-warn-bg);display:none}
+  .err.on{display:block}
+  .err-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:9px}
+  .err button{margin-top:0;padding:8px 14px;border-radius:10px;font-size:12px;font-weight:700;
+    border:1px solid var(--a-warn-line);background:var(--a-white);color:var(--a-warn-ink)}
+  .err button:hover{background:var(--a-wash);border-color:var(--a-slow)}
+  .foot{display:flex;flex-wrap:wrap;gap:8px 18px;padding:9px clamp(12px,2.2vw,24px);font-size:11.5px;color:var(--a-mut);
+    border-top:1px solid var(--a-line);background:var(--a-card);backdrop-filter:blur(12px)}
+  .foot a{color:var(--a-blue-deep);text-decoration:none}
+  .foot a:hover{color:var(--a-ink)}
+
+  /* ---------- settings sheet ---------- */
+  .sheet{position:fixed;inset:0;z-index:9;display:grid;place-items:center;padding:20px;
+    background:rgba(112,150,190,.5);backdrop-filter:blur(10px)}
+  .sheet[hidden]{display:none}
+  .panel{width:min(540px,100%);max-height:86dvh;overflow:auto;border-radius:22px;padding:22px 22px 18px;
+    border:1px solid var(--a-line);background:var(--a-card-solid);box-shadow:var(--a-shadow-panel)}
+  .panel header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px}
+  .panel h2{margin:0;font-family:var(--sans);font-size:15px;letter-spacing:.03em;color:var(--a-ink)}
+  .panel header button{width:34px;height:34px;border-radius:10px;border:1px solid var(--a-line);background:var(--a-white);color:var(--a-soft)}
+  .panel h3{margin:18px 0 9px;font-size:11px;letter-spacing:1.8px;color:var(--a-mut);font-weight:800}
+  .opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px}
+  .opts button{display:flex;align-items:center;justify-content:center;gap:7px;padding:11px 10px;border-radius:12px;border:1px solid var(--a-line-soft);background:var(--a-white);
+    color:var(--a-soft);font-size:13px;font-weight:650;transition:background .18s,color .18s,border-color .18s}
+  .opts .cloak-ico{display:block;flex:none;width:16px;height:16px;border-radius:3px}
+  .opts button:hover{background:var(--a-wash)}
+  .opts button[aria-pressed="true"]{background:var(--a-blue);color:var(--a-white);border-color:var(--a-blue-deep)}
+  /* An iframe is a replaced element: it keeps its 300x150 default size instead of
+     filling its grid area, so the pill has to be sized like a button by hand. */
+  #cloakOpts .cloak-blob-pill{width:100%;min-width:0;height:41px;border:1px solid var(--a-line-soft);
+    border-radius:12px;background:#141414;overflow:hidden}
+  #cloakOpts .cloak-blob-pill:focus-within{outline:2px solid var(--a-blue);outline-offset:2px}
+  .panel label{display:block;margin-top:12px;font-size:12px;color:var(--a-mut)}
+  .panel input[type=url],.panel input[type=text]{width:100%;margin-top:6px;height:40px;padding:0 12px;border-radius:11px;
+    border:1px solid var(--a-line-soft);background:var(--a-white);color:var(--a-ink);font-size:13px}
+  .panel input:focus{outline:none;border-color:var(--a-blue)}
+  .hint{margin:12px 0 0;font-size:11.5px;color:var(--a-mut);line-height:1.6}
+  .hint code{font-size:11px;color:var(--a-blue-deep);word-break:break-all}
+  .panel footer{display:flex;justify-content:space-between;gap:10px;margin-top:20px;padding-top:14px;border-top:1px solid var(--a-line-soft)}
+  .panel footer button{padding:10px 16px;border-radius:11px;border:1px solid var(--a-line);background:var(--a-white);font-weight:700;font-size:13px;color:var(--a-soft)}
+  .panel footer button.primary{background:var(--a-blue);color:var(--a-white);border-color:var(--a-blue-deep)}
+  .panel footer button:hover{opacity:.86}
+
+
+  @media (max-width:860px){
+    .brand b,.pill{display:none}
+    .actions a span{display:none}
+    .actions #forward,.actions #reload{display:none}
+    .row-top,.row-bottom{grid-template-columns:1fr}
+    .quick{order:2}
+  }
+  /* Phones: the toolbar kept its six controls on one line and pushed the last
+     ones past the right edge (the page scrolled sideways and Settings sat off
+     screen). The address gets its own row, the wordmark stops wrapping, and the
+     small panels get touch-sized rows. */
+  @media (max-width:480px){
+    .bar{flex-wrap:wrap;row-gap:9px}
+    .addr{order:3;flex:1 1 100%;min-width:0}
+    .actions{margin-left:auto;gap:5px}
+    .actions button,.actions a{height:40px;min-width:40px}
+    .wordmark{font-size:18px;gap:7px}
+    .wordmark .snow{font-size:20px}
+    .hero-top{flex-wrap:wrap;row-gap:2px}
+    .clock{font-size:12px}
+    .hero-card{padding:14px 15px 12px}
+    .finder{padding:6px 6px 6px 13px}
+    .hero-actions{gap:8px}
+    .cta{padding:11px 16px}
+    .ql-list button{min-height:40px}
+    .ghost{min-height:40px;padding:9px 16px}
+    .chips button{min-height:34px}
+    .landing{width:calc(100% - 16px)}
+  }
+  /* A module that is blocked, 404s or throws before wiring the page would
+     otherwise leave a convincing shell that does nothing. This notice is the
+     last line of defence; it never covers the normal loading stage. */
+  .boot-error{position:fixed;z-index:9999;left:50%;bottom:18px;transform:translateX(-50%);width:min(620px,calc(100% - 24px));display:flex;gap:12px;align-items:center;padding:12px 14px;border:1px solid #4a443b;border-radius:0;background:#12100d;color:#e6e0d5;font:13px/1.45 system-ui,sans-serif;box-shadow:0 12px 40px #0008}
+  .boot-error[hidden]{display:none}
+  .boot-error div{flex:1;min-width:0}
+  .boot-error b{display:block;color:#fff;margin-bottom:2px}
+  .boot-error a,.boot-error button{flex:none;border:1px solid #4a443b;border-radius:0;background:transparent;color:#e6e0d5;padding:8px 10px;font:inherit;text-decoration:none;cursor:pointer}
+  .boot-error a:hover,.boot-error button:hover{background:#2a251f}
+  .boot-error button:focus-visible,.boot-error a:focus-visible{outline:2px solid #fff;outline-offset:2px}
+  @media (max-width:560px){.boot-error{align-items:stretch;flex-wrap:wrap}.boot-error a,.boot-error button{flex:1 1 auto;text-align:center}}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<link rel="stylesheet" href="./mono.css?v=8">
+</head>
+<body>
+<noscript><div style="position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;padding:24px;background:#05070b;color:#eef4fb;font:600 15px/1.55 "Josefin Sans",system-ui,sans-serif;text-align:center;visibility:visible">Seuss Search needs JavaScript. Enable JavaScript, then reload.</div></noscript>
+<canvas id="monoParticles" class="mono-particles" aria-hidden="true"></canvas>
+<div class="app">
+  <header class="bar">
+    <div class="brand" title="Seuss Search">
+      <span class="mark">✦</span>
+      <b>Seuss<span>Search</span></b>
+      <span class="pill">V3</span>
+    </div>
+    <form class="addr" id="addrForm" autocomplete="off">
+      <span class="lock" aria-hidden="true">🔒</span>
+      <input id="addr" name="addr" aria-label="Address" placeholder="Search the web or paste a URL…" spellcheck="false">
+      <button type="submit">Go</button>
+    </form>
+    <div class="actions">
+      <button type="button" id="back" title="Back" aria-label="Back">←</button>
+      <button type="button" id="forward" title="Forward" aria-label="Forward">→</button>
+      <button type="button" id="reload" title="Reload page" aria-label="Reload">↻</button>
+      <button type="button" id="home" title="New search" aria-label="New search">⌂</button>
+      <button type="button" id="fullscreenToggle" title="Fullscreen (F)" aria-label="Fullscreen" aria-pressed="false">⛶</button>
+      <button type="button" id="cloakNow" title="Open a blank tab and apply the tab disguise" aria-label="Open cloaked">👻</button>
+      <button type="button" id="settingsOpen" title="Settings" aria-label="Settings">⚙</button>
+    </div>
+  </header>
+
+  <div class="stage">
+    <section class="landing" id="hero">
+      <div class="row row-top">
+        <div class="card hero-card">
+          <div class="hero-top">
+            <div class="wordmark"><span class="snow" aria-hidden="true">❄</span><b>Seuss <span>Search</span></b></div>
+            <div class="clock" id="clock" aria-label="Current time">--:--:--</div>
+          </div>
+          <form class="finder" id="searchForm" autocomplete="off">
+            <span class="magnifier" aria-hidden="true">⌕</span>
+            <input id="q" name="q" aria-label="Search the web or enter a URL" placeholder="Search the web or enter a link" spellcheck="false" autofocus>
+            <button type="submit" aria-label="Search">→</button>
+          </form>
+          <p class="note"><b>note:</b> pages load through a Wisp relay, not a direct link. Queries start on DuckDuckGo, then fall through to Bing and Mojeek if a bot check appears. libcurl is the first engine and Epoxy catches TLS handshakes it cannot finish.</p>
+          <div class="hero-actions">
+            <a class="cta" href="https://github.com/damonrosshutchins-boop/Dr-seuss-Moives-Games-test" target="_blank" rel="noopener">↗ Source on GitHub</a>
+            <button type="button" class="speed" id="relaySpeed" title="Test this relay's connection speed">Testing relay…</button>
+            <button type="button" class="speed" id="transportPill" title="Open proxy engine diagnostics">Engine · starting…</button>
+          </div>
+          <div class="chips" id="recent" hidden></div>
+        </div>
+        <aside class="card quick" aria-label="Quick links">
+          <h2>QUICK LINKS</h2>
+          <div class="ql-list" id="chips">
+            <button type="button" data-go="discord.com"><span class="ql-icon ql-discord" aria-hidden="true">D</span>Discord</button>
+            <button type="button" data-go="youtube.com"><span class="ql-icon ql-youtube" aria-hidden="true">Y</span>YouTube</button>
+            <button type="button" data-go="reddit.com"><span class="ql-icon ql-reddit" aria-hidden="true">R</span>Reddit</button>
+            <button type="button" data-go="tiktok.com"><span class="ql-icon ql-tiktok" aria-hidden="true">T</span>TikTok</button>
+            <button type="button" data-go="github.com"><span class="ql-icon ql-github" aria-hidden="true">G</span>GitHub</button>
+            <button type="button" data-go="wikipedia.org"><span class="ql-icon ql-wikipedia" aria-hidden="true">W</span>Wikipedia</button>
+            <button type="button" data-go="instagram.com"><span class="ql-icon ql-instagram" aria-hidden="true">I</span>Instagram</button>
+            <button type="button" data-go="archive.org"><span class="ql-icon ql-archive" aria-hidden="true">A</span>Internet Archive</button>
+          </div>
+          <button type="button" class="ql-edit" id="quickSettings">✎ Relay settings</button>
+        </aside>
+      </div>
+      <div class="row row-bottom" style="grid-template-columns:minmax(0,1fr)">
+        <div class="card cloaked">
+          <h2>Open cloaked</h2>
+          <p>Open a blank tab so this one isn’t left showing Seuss Search on your screen.</p>
+          <a class="ghost" href="about:blank" target="_blank" rel="noopener">↗ about:blank</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="view" id="view">
+      <div class="viewbar"><b id="viewTitle">Page</b><span id="viewStage">Connecting…</span></div>
+      <div class="err" id="err" role="alert"><span id="errText"></span><div class="err-actions"><button type="button" id="errRetry" hidden>↻ Try again</button><button type="button" id="errSettings">⚙ Connection settings</button></div></div>
+      <iframe id="frame" title="Seuss Search viewport"
+        allow="clipboard-write; autoplay; fullscreen; gamepad; encrypted-media; camera 'none'; microphone 'none'; geolocation 'none'; display-capture 'none'; midi 'none'; usb 'none'; serial 'none'; hid 'none'; bluetooth 'none'; payment 'none'; idle-detection 'none'"
+        allowfullscreen referrerpolicy="no-referrer"
+        sandbox="allow-scripts allow-forms allow-same-origin allow-pointer-lock allow-modals allow-downloads"></iframe>
+    </section>
+  </div>
+
+  <div class="boot-error" id="bootError" hidden role="alert">
+    <div><b>Search is taking longer than expected to start.</b><span id="bootErrorText">A script or the relay may not have answered. Reload once; if it repeats, open Settings and check the relay.</span></div>
+    <button type="button" id="bootReload">Reload</button>
+  </div>
+
+  <footer class="foot">
+    <span>Pages load through your relay, not a direct link.</span>
+    <code id="endpoint" class="foot-code">wss://wisp.freewisp.org/</code>
+    <span>No DRM, logins or paid content is bypassed.</span>
+    <button type="button" class="motion-toggle" id="monoMotionToggle" aria-pressed="true" aria-label="Pause particle motion" hidden>Motion <b>On</b></button>
+  </footer>
+</div>
+
+<div class="sheet" id="settings" hidden>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <header>
+      <h2 id="settingsTitle">Settings</h2>
+      <button type="button" id="settingsClose" aria-label="Close settings">✕</button>
+    </header>
+
+    <section>
+      <h3>TAB DISGUISE</h3>
+      <div class="opts" id="cloakOpts">
+        <button type="button" data-cloak="off">Normal</button>
+        <button type="button" data-cloak="blank">about:blank</button>
+        <button type="button" data-cloak="classroom"><img class="cloak-ico" src="./assets/cloak/classroom.png" alt="" width="16" height="16">Classroom</button>
+        <button type="button" data-cloak="docs"><img class="cloak-ico" src="./assets/cloak/docs.png" alt="" width="16" height="16">Docs</button>
+        <button type="button" data-cloak="slides"><img class="cloak-ico" src="./assets/cloak/slides.png" alt="" width="16" height="16">Slides</button>
+        <button type="button" data-cloak="drive"><img class="cloak-ico" src="./assets/cloak/drive.png" alt="" width="16" height="16">Drive</button>
+        <button type="button" data-cloak="sheets"><img class="cloak-ico" src="./assets/cloak/sheets.png" alt="" width="16" height="16">Sheets</button>
+        <button type="button" data-cloak="search"><img class="cloak-ico" src="./assets/cloak/search.png" alt="" width="16" height="16">Search</button>
+        <button type="button" data-cloak="gmail"><img class="cloak-ico" src="./assets/cloak/gmail.png" alt="" width="16" height="16">Gmail</button>
+        <button type="button" data-cloak="kahoot"><img class="cloak-ico" src="./assets/cloak/kahoot.png" alt="" width="16" height="16">Kahoot!</button>
+        <button type="button" data-cloak="canva"><img class="cloak-ico" src="./assets/cloak/canva.png" alt="" width="16" height="16">Canva</button>
+        <button type="button" data-cloak="canvas"><img class="cloak-ico" src="./assets/cloak/canvas.png" alt="" width="16" height="16">Canvas</button>
+        <button type="button" data-cloak="iready"><img class="cloak-ico" src="./assets/cloak/iready.png" alt="" width="16" height="16">i-Ready</button>
+        <iframe id="blobPillFrame" class="cloak-blob-pill" title="Open Seuss Search in a blob:null tab" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"></iframe>
+      </div>
+      <p class="hint">Sets this tab's title and icon only; the page itself stays Seuss Search.
+        The choice is remembered and re-applied while you browse, so a proxied page
+        cannot rename the tab. A page cannot rewrite its own address bar, so
+        about:blank also goes full screen, where there is no address bar or tab strip
+        to see. Esc leaves full screen the usual way and the label stays.</p>
+    </section>
+
+    <section>
+      <h3>RELAY</h3>
+      <div class="opts" id="relayOpts">
+        <button type="button" data-relay="default">FreeWisp</button>
+        <button type="button" data-relay="custom">Custom</button>
+      </div>
+      <label>Custom relay URL
+        <input type="url" id="customUrl" placeholder="wss://your-relay.example.com/wisp/" spellcheck="false">
+      </label>
+      <p class="hint">Currently in use: <code id="currentRelay">—</code><br>
+        FreeWisp is a public community relay with a daily transfer budget and a
+        two-hour session cap. It is used by default because it reaches
+        Cloudflare-hosted sites. A custom relay must be a Wisp endpoint on its own
+        domain; workers.dev and onrender.com endpoints are blocked in v3.</p>
+      <p class="hint" id="relayError" hidden></p>
+    </section>
+
+    <section>
+      <h3>PROXY ENGINE</h3>
+      <div class="opts" id="engineOpts">
+        <button type="button" data-engine="auto">Auto</button>
+        <button type="button" data-engine="libcurl">libcurl</button>
+        <button type="button" data-engine="epoxy">Epoxy</button>
+      </div>
+      <p class="hint" id="engineHint">Auto starts with libcurl and retries through
+        Epoxy on a TLS, connect or WebSocket handshake failure. A cancelled
+        request never changes the engine. Applying reloads the relay.</p>
+    </section>
+
+    <section>
+      <h3>CONNECTION SPEED</h3>
+      <div class="rows" id="speedRows"><span class="row"><span>Relays</span><b>measuring…</b></span></div>
+      <p class="hint" id="speedDetail">Measuring the relay in use…</p>
+      <div class="opts"><button type="button" id="speedTest">Test again</button></div>
+    </section>
+
+    <section>
+      <h3>CONNECTION DOCTOR</h3>
+      <div class="rows" id="diagRows"><span class="row"><span>Engine</span><b>not started</b></span></div>
+      <p class="hint" id="diagDetail">The doctor shows which engine carried the last connection and why a fallback happened.</p>
+      <div class="opts">
+        <button type="button" id="diagRefresh">Refresh</button>
+        <button type="button" id="diagCopy">Copy diagnostics</button>
+        <button type="button" id="diagReset">Clear engine memory</button>
+      </div>
+    </section>
+
+    <footer>
+      <button type="button" id="settingsReset">Reset</button>
+      <button type="button" id="settingsApply" class="primary">Apply &amp; reload</button>
+    </footer>
+  </div>
+</div>
+
+<script src="./mono-effects.js?v=6"></script>
+<script>
+// Module imports are deferred; a blocked or broken import leaves the shell
+// looking ready. Start this watchdog before the module and let it clear itself
+// when the module has wired every listener and the relay client.
+window.__seussReady = false;
+(function () {
+  var timer = setTimeout(function () {
+    if (window.__seussReady) return;
+    var notice = document.getElementById("bootError");
+    if (notice) notice.hidden = false;
+  }, 18000);
+  window.__seussMarkReady = function () {
+    window.__seussReady = true;
+    clearTimeout(timer);
+    var notice = document.getElementById("bootError");
+    if (notice) notice.hidden = true;
+  };
+  var reload = document.getElementById("bootReload");
+  if (reload) reload.addEventListener("click", function () { location.reload(); });
+})();
+</script>
+<script type="module">
+// The ?v= keeps returning visitors off a cached copy of the client, so a new
+// search endpoint or transport change reaches them on the next load.
+import { browse, resolveTarget, searchFallbacks, isChallengePage, frameDestination, frameState, frameReadiness, recoverFrame, frameFailure, isRelayOrigin, relayEndpoint, readRelay, writeRelay, relayUrlError, relayLabel, measureRelaySpeed, measureRelayPings, primeRelay, readEngine, writeEngine, transportStatus, resetTransportPreferences, explainFailure, isTransientFailure } from "./search-client.js?v=31";
+// This copy is not behind the arcade password gate, so start-up tasks run now.
+const whenUnlocked = callback => callback();
+
+const $ = id => document.getElementById(id);
+const hero = $("hero"), view = $("view"), frame = $("frame"), err = $("err");
+const addr = $("addr"), q = $("q"), viewTitle = $("viewTitle"), viewStage = $("viewStage");
+$("endpoint").textContent = relayEndpoint;
+$("currentRelay").textContent = relayEndpoint;
+
+// Relay connection speed: ping on every check, throughput on load and on click.
+const speedBtn = $("relaySpeed"), transportPill = $("transportPill"), speedDetail = $("speedDetail"), speedRows = $("speedRows");
+const diagRows = $("diagRows"), diagDetail = $("diagDetail");
+let lastSpeed;
+function speedText(result) {
+  if (!result || result.ping === null) {
+    return {
+      quality: "down",
+      pill: relayLabel() + " · unreachable",
+      detail: relayLabel() + " relay did not answer from this browser. Check the relay URL and try again."
+    };
+  }
+  const mbps = result.mbps ? result.mbps.toFixed(1) + " Mbps" : null;
+  const quality = result.ping < 100 ? "fast" : result.ping < 250 ? "ok" : "slow";
+  const verdict = quality === "fast" ? "Snappy." : quality === "ok" ? "Usable." : "Sluggish — try the other relay.";
+  return {
+    quality,
+    pill: relayLabel() + " · " + result.ping + " ms" + (mbps ? " · " + mbps : ""),
+    detail: relayLabel() + " relay — " + result.ping + " ms ping, " + (mbps || "throughput unavailable") +
+      ". " + verdict + " Reply measured on the tunnel WebSocket; throughput from /speedtest."
+  };
+}
+function qualityOf(ping) {
+  if (ping === null) return "down";
+  return ping < 120 ? "fast" : ping < 300 ? "ok" : "slow";
+}
+
+// Draws the speed pill, the relay table and the live engine badge. The active
+// relay keeps the throughput figure; every configured relay still reports ping.
+function renderSpeed(active, rows) {
+  const text = speedText(active);
+  speedBtn.dataset.quality = text.quality;
+  speedBtn.textContent = text.pill;
+  speedDetail.textContent = text.detail;
+  paintTransport();
+
+  speedRows.textContent = "";
+  for (const row of rows) {
+    const line = document.createElement("span");
+    line.className = "row";
+    line.dataset.state = row.ping === null ? "down" : "up";
+    const name = document.createElement("span");
+    name.textContent = row.name + (row.active ? " · in use" : "");
+    const value = document.createElement("b");
+    const ping = row.active && active && active.ping !== null ? active.ping : row.ping;
+    value.textContent = ping === null
+      ? "unreachable"
+      : ping + " ms" + (row.active && active && active.mbps ? " · " + active.mbps.toFixed(1) + " Mbps" : "");
+    line.append(name, value);
+    speedRows.append(line);
+  }
+}
+
+function paintTransport() {
+  const status = transportStatus();
+  transportPill.dataset.quality = status.ready ? "fast" : "slow";
+  transportPill.textContent = "Engine · " + (status.ready
+    ? status.primary + " → " + status.fallback
+    : "starting…");
+  transportPill.title = status.ready
+    ? "Proxy engines: " + status.primary + " first, " + status.fallback + " fallback. Open diagnostics."
+    : "The proxy engine starts after the password gate unlocks.";
+  renderDoctor(status);
+}
+
+function diagRow(name, value, state = "up") {
+  const line = document.createElement("span");
+  line.className = "row";
+  line.dataset.state = state;
+  const label = document.createElement("span");
+  label.textContent = name;
+  const output = document.createElement("b");
+  output.textContent = value;
+  line.append(label, output);
+  diagRows.append(line);
+}
+
+function renderDoctor(status = transportStatus()) {
+  if (!diagRows) return;
+  diagRows.textContent = "";
+  diagRow("Engine", status.ready ? status.primary + " → " + status.fallback : "not started", status.ready ? "up" : "down");
+  diagRow("Mode", status.mode || "auto");
+  diagRow("Loaded", status.loaded?.length ? status.loaded.join(" + ") : "none yet", status.loaded?.length ? "up" : "down");
+  const hosts = status.preferences || [];
+  diagRow("Host fallbacks", hosts.length ? hosts.slice(0, 3).map(item => item.host + " → " + item.engine).join(" · ") : "none", "up");
+  const latest = status.events?.[status.events.length - 1];
+  diagRow("Last event", latest ? latest.message : "no connection recorded", latest?.level === "error" ? "down" : "up");
+  diagDetail.textContent = latest
+    ? new Date(latest.at).toLocaleTimeString() + " · " + latest.message
+    : "The doctor shows which engine carried the last connection and why a fallback happened.";
+}
+
+const SPEED_KEY = "seuss-speed";
+let lastTest = 0;
+function readCachedSpeed() {
+  try { return JSON.parse(localStorage.getItem(SPEED_KEY) || "null"); } catch { return null; }
+}
+// A measurement costs bandwidth, so the last figure is painted straight away and
+// the 1.2 MB probe only runs when it is stale or when someone clicks the pill.
+function paintCachedSpeed() {
+  const cached = readCachedSpeed();
+  // A measurement belongs to the relay that produced it. v2 painted the last
+  // relay's throughput beside a newly selected relay, which looked like a huge
+  // FreeWisp result when it was really the loopback test. Ignore stale or
+  // endpoint-less records and measure again instead.
+  if (!cached || !cached.result || cached.result.endpoint !== relayEndpoint) return null;
+  lastSpeed = cached.result;
+  renderSpeed(cached.result, cached.rows || []);
+  return cached.at || 0;
+}
+async function testSpeed(mode = "auto") {
+  // A click while the periodic test is running used to start a second set of
+  // probes; the pill is already disabled and shows the running test.
+  if (speedBtn.disabled) return;
+  const full = mode === "click";
+  speedBtn.disabled = true;
+  speedBtn.textContent = relayLabel() + " · testing…";
+  try {
+    const [result, rows] = await Promise.all([
+      measureRelaySpeed({ bytes: full ? 1200000 : mode === "refresh" ? 400000 : 0, pings: full ? 3 : 1 }),
+      measureRelayPings(full ? 2 : 1)
+    ]);
+    if (!full && result.mbps === null && lastSpeed) result.mbps = lastSpeed.mbps;
+    lastSpeed = result;
+    lastTest = Date.now();
+    try { localStorage.setItem(SPEED_KEY, JSON.stringify({ at: lastTest, result, rows })); } catch {}
+    renderSpeed(result, rows);
+  } catch (error) {
+    console.warn("[Seuss search] Speed test failed:", error);
+    speedDetail.textContent = "Could not measure this relay: " + (error?.message || error);
+  } finally {
+    // The pills must always become usable again, even when a measurement throws.
+    speedBtn.disabled = false;
+    paintTransport();
+  }
+}
+speedBtn.addEventListener("click", () => testSpeed("click"));
+transportPill.addEventListener("click", openSettings);
+if ($("speedTest")) $("speedTest").addEventListener("click", () => testSpeed("click"));
+if ($("diagRefresh")) $("diagRefresh").addEventListener("click", () => paintTransport());
+if ($("diagReset")) $("diagReset").addEventListener("click", () => { resetTransportPreferences(); paintTransport(); });
+if ($("diagCopy")) $("diagCopy").addEventListener("click", async () => {
+  const payload = { relay: relayLabel(), endpoint: relayEndpoint, engine: transportStatus(), userAgent: navigator.userAgent };
+  try {
+    await navigator.clipboard.writeText(JSON.stringify(payload, null, 2));
+    diagDetail.textContent = "Diagnostics copied to the clipboard.";
+  } catch {
+    diagDetail.textContent = "Clipboard access was blocked. The browser console has the same diagnostic object.";
+    console.info("[Seuss search] diagnostics", payload);
+  }
+});
+// Warm the tunnel first: a throughput probe started at the same time splits the
+// connection in half and makes the first search slower than it needs to be.
+const cachedAt = paintCachedSpeed();
+whenUnlocked(() => {
+  void primeRelay().finally(() => {
+    paintTransport();
+    setTimeout(() => testSpeed(!cachedAt || Date.now() - cachedAt > 600000 ? "refresh" : "auto"), 600);
+  });
+  setInterval(() => { if (!document.hidden) { testSpeed("auto"); paintTransport(); } }, 300000);
+});
+
+function showError(message) {
+  // The error card lives inside the view, so an error raised before the first
+  // navigation (an invalid address typed on the landing page) has to bring the
+  // view on screen, or the reader sees a button that does nothing.
+  hero.style.display = "none";
+  view.classList.add("on");
+  $("errText").textContent = message;
+  err.classList.add("on");
+  $("errRetry").hidden = !lastRaw;
+}
+function clearError() { $("errText").textContent = ""; err.classList.remove("on"); $("errRetry").hidden = true; }
+// The address that failed is kept so the reader can retry the same page instead
+// of retyping it, which matters most when the failure is a relay hiccup.
+let lastRaw = "";
+let openToken = 0;
+$("errRetry").addEventListener("click", () => { if (lastRaw) open(lastRaw); });
+$("errSettings").addEventListener("click", openSettings);
+// The two frame modes need different grants: a proxied page must be able to open
+// a popup (search results do this constantly), while a direct relay mirror is
+// cross-origin and keeps the extra grant it already had.
+const PROXIED_SANDBOX = "allow-scripts allow-forms allow-same-origin allow-pointer-lock allow-modals allow-popups allow-downloads";
+const MIRROR_SANDBOX = PROXIED_SANDBOX + " allow-popups-to-escape-sandbox";
+// The proxied document is served from this page's own origin (Scramjet rewrites
+// it under a scramjet/ prefix), so its title can label the view bar; direct relay
+// mirrors are cross-origin and keep the hostname label.
+function syncViewTitle() {
+  try {
+    const title = frame.contentDocument?.title?.trim();
+    if (title) viewTitle.textContent = title.length > 120 ? title.slice(0, 120) + "…" : title;
+  } catch { /* cross-origin mirror */ }
+}
+// Subresource Integrity cannot survive a rewriting proxy: Scramjet changes the
+// URL and sometimes the bytes, so the origin's hash no longer matches. Remove
+// integrity from the proxied document and, for a stylesheet that was already
+// blocked, request it again without the hash. This also covers links a page
+// inserts dynamically after its initial HTML (Discord does that).
+function relaxProxiedSRI() {
+  let doc;
+  try { doc = frame.contentDocument; } catch { return; }
+  if (!doc) return;
+  const repair = () => {
+    let nodes;
+    try { nodes = doc.querySelectorAll("[integrity]"); } catch { return; }
+    for (const node of nodes) {
+      const stylesheet = node.tagName === "LINK" && /(^|\s)stylesheet(\s|$)/i.test(node.rel || "");
+      // Replacing a blocked stylesheet (rather than assigning the same href)
+      // makes the browser issue a fresh request without the stale hash. Scripts
+      // are not re-run: a second execution could duplicate side effects.
+      if (stylesheet && !node.sheet) {
+        const replacement = node.cloneNode(false);
+        replacement.removeAttribute("integrity");
+        node.replaceWith(replacement);
+      } else {
+        node.removeAttribute("integrity");
+      }
+    }
+  };
+  repair();
+  if (doc.__seussSriObserver) return;
+  try {
+    const observer = new MutationObserver(repair);
+    observer.observe(doc, { childList: true, subtree: true });
+    doc.__seussSriObserver = observer;
+    setTimeout(() => { try { observer.disconnect(); } catch {} }, 15000);
+  } catch { /* direct mirror or a document without MutationObserver */ }
+}
+// A load event is the exact moment the frame's URL changed, so repaint both the
+// title and the address bar here instead of waiting for the next poll. The poll
+// only has to catch history changes that fire no load event.
+let browsingToken = 0, recovering = false, directFrame = false, frameStuckSince = 0;
+frame.addEventListener("load", () => { syncViewTitle(); relaxProxiedSRI(); paintDestination(); recoverLostFrame(); });
+// Following a link inside the proxied page changes the frame's URL without
+// calling open(), so the address bar is repainted from the frame's own location.
+// frameDestination() returns null for a cross-origin mirror, which leaves the
+// address that was just set alone.
+function paintDestination() {
+  if (!view.classList.contains("on")) return;
+  // Discord and other apps replace their document and insert styles after the
+  // first load event, so repair SRI on the same poll that follows in-page links.
+  relaxProxiedSRI();
+  // A focused address bar belongs to the reader: the poll must not overwrite a
+  // draft that is still being typed.
+  if (document.activeElement === addr) return;
+  const destination = frameDestination(frame);
+  if (!destination || destination === addr.value) return;
+  addr.value = destination;
+  try {
+    const url = new URL(destination);
+    viewTitle.textContent = url.hostname + (url.pathname === "/" ? "" : url.pathname);
+  } catch { viewTitle.textContent = destination; }
+}
+setInterval(paintDestination, 900);
+// A link can start a navigation that never fires load. The normal load handler
+// cannot see that state, so watch readiness and turn a permanently loading or
+// inaccessible frame into the same retryable error card as a failed open.
+function watchFrameReadiness() {
+  if (!view.classList.contains("on") || directFrame || recovering || browsingToken === openToken) {
+    frameStuckSince = 0;
+    return;
+  }
+  const readiness = frameReadiness(frame);
+  if (readiness === "loaded") {
+    frameStuckSince = 0;
+    return;
+  }
+  if (!frameStuckSince) frameStuckSince = Date.now();
+  if (Date.now() - frameStuckSince < 15000) return;
+  frameStuckSince = 0;
+  if (err.classList.contains("on")) return;
+  viewStage.textContent = "Page stopped loading";
+  showError("The page stopped loading. The relay route or the destination may have stalled; try again, or reload if this repeats.");
+}
+setInterval(watchFrameReadiness, 1000);
+// The frame navigates on its own when a result link, Back/Forward or Reload is
+// used; browse() only guards navigations the page starts. Check every landed
+// document, and repair a static-host 404 instead of leaving it on screen.
+async function recoverLostFrame() {
+  if (directFrame || browsingToken === openToken || recovering || !view.classList.contains("on")) return;
+  const found = frameState(frame);
+  if (found.status !== "failed" && found.status !== "unknown") return;
+  recovering = true;
+  const token = openToken;
+  clearError();
+  try {
+    const repaired = await recoverFrame(frame, text => {
+      if (token === openToken) viewStage.textContent = text;
+    }, () => token === openToken);
+    if (token !== openToken) return;
+    if (!repaired) throw new Error("The relay route could not be restored. Reload the page and try again.");
+    if (repaired.status === "failed" || repaired.status === "unknown")
+      throw new Error(frameFailure(repaired, hostOf(addr.value)));
+    // A recovery that never gets past the parser is still a failed load; do not
+    // leave the reader parked on an indefinitely "still loading" message.
+    if (repaired.status === "loading")
+      throw new Error("The page did not finish loading after reconnecting. Try again, or check the relay in Settings.");
+    syncViewTitle();
+    paintDestination();
+    viewStage.textContent = "Reconnected";
+  } catch (error) {
+    if (token === openToken) {
+      viewStage.textContent = "Reconnect failed";
+      showError(explainFailure(error, addr.value));
+    }
+  } finally {
+    recovering = false;
+  }
+}
+// Keep the current query in the page URL, so a reload or a shared link reopens it
+// instead of dropping the reader back on an empty landing page.
+function rememberQuery(raw) {
+  try {
+    const url = new URL(location.href);
+    if (String(raw || "").trim()) url.searchParams.set("q", String(raw).trim());
+    else url.searchParams.delete("q");
+    url.searchParams.delete("url");
+    url.searchParams.delete("target");
+    history.replaceState(null, "", url);
+  } catch { /* file://, or a browser that refuses the update */ }
+}
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+async function open(raw) {
+  let target;
+  try { target = resolveTarget(raw); }
+  catch (error) {
+    lastRaw = String(raw || "");
+    addr.value = lastRaw;
+    viewStage.textContent = "That address could not be opened";
+    showError(error.message);
+    addr.focus();
+    addr.select();
+    return;
+  }
+  lastRaw = raw;
+  directFrame = false;
+  if (navigator.onLine === false) {
+    addr.value = target.href;
+    viewTitle.textContent = target.hostname + (target.pathname === "/" ? "" : target.pathname);
+    viewStage.textContent = "This device is offline";
+    showError("This device is offline. Reconnect to the internet and try again; the relay cannot load while the browser is offline.");
+    return;
+  }
+  const token = ++openToken;
+  const engines = searchFallbacks(raw);
+  const query = engines.length ? String(raw).trim() : "";
+  clearError();
+  hero.style.display = "none";
+  view.classList.add("on");
+  q.value = raw;
+  addr.value = target.href;
+  rememberQuery(raw);
+
+  // A relay cannot tunnel its own HTTP(S) origin, so a mirrored relay page is
+  // framed directly instead of asking the same relay to reach itself.
+  if (isRelayOrigin(target.href)) {
+    directFrame = true;
+    viewTitle.textContent = target.hostname + (target.pathname === "/" ? "" : target.pathname);
+    viewStage.textContent = "Direct relay mirror";
+    frame.setAttribute("sandbox", MIRROR_SANDBOX);
+    frame.src = target.href;
+    rememberRecent(target.href);
+    return;
+  }
+
+  viewTitle.textContent = query ? "Search: " + query : target.hostname + (target.pathname === "/" ? "" : target.pathname);
+  frame.setAttribute("sandbox", PROXIED_SANDBOX);
+  // Report real progress: the staged relay message stays beside a running clock,
+  // and the view only says "Loaded" once browse() has seen the document.
+  const started = performance.now();
+  const elapsed = () => ((performance.now() - started) / 1000).toFixed(1);
+  let label = "Connecting to the relay…";
+  let finished = false;
+  const paint = () => { if (!finished) viewStage.textContent = label + " · " + elapsed() + " s"; };
+  const ticker = setInterval(paint, 250);
+  paint();
+  const stage = text => { label = text; paint(); };
+  browsingToken = token;
+  try {
+    let result = null;
+    // Direct destinations get one extra attempt for a lost route or a timeout;
+    // search results already rotate through three independent engines.
+    const maxAttempts = engines.length || 2;
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      const candidate = engines.length ? engines[attempt] : raw;
+      try {
+        result = await browse(frame, candidate, stage, () => token === openToken);
+      } catch (error) {
+        if (token !== openToken) return;
+        if (!engines.length && attempt === 0 && isTransientFailure(error)) {
+          stage("Connection hiccup · retrying once");
+          await sleep(700);
+          if (token !== openToken) return;
+          continue;
+        }
+        // A transport failure on DuckDuckGo must not stop the search there. Try
+        // the next engine before surfacing the error; the engines are ordinary
+        // destinations and can be challenged or unreachable independently.
+        if (engines.length && attempt < engines.length - 1) {
+          stage("Search engine failed · trying " + new URL(engines[attempt + 1]).hostname);
+          await sleep(450);
+          if (token !== openToken) return;
+          continue;
+        }
+        throw error;
+      }
+      if (token !== openToken) return;
+      if (!engines.length || attempt >= engines.length - 1) break;
+      if (!isChallengePage(result.state)) break;
+      stage("Search engine asked for a bot check · trying " + new URL(engines[attempt + 1]).hostname);
+      await sleep(500);
+      if (token !== openToken) return;
+    }
+    if (!result) throw new Error("The relay did not start.");
+    if (engines.length && isChallengePage(result.state)) {
+      viewStage.textContent = "All search engines asked for a bot check";
+      showError("DuckDuckGo, Bing and Mojeek all returned a bot check. Retry, or wait a moment and try again; the relay's shared egress address may be temporarily limited.");
+      return;
+    }
+    finished = true;
+    paintDestination();
+    syncViewTitle();
+    relaxProxiedSRI();
+    const label = isChallengePage(result.state) ? "Loaded with a bot check" : "Loaded";
+    viewStage.textContent = label + " in " + elapsed() + " s";
+    rememberRecent(result.target.href);
+    paintTransport();
+  } catch (error) {
+    if (token !== openToken) return;
+    console.error(error);
+    viewStage.textContent = "Failed after " + elapsed() + " s";
+    const reason = explainFailure(error, target);
+    showError(reason.startsWith("Both proxy engines")
+      ? reason
+      : "Could not open " + target.hostname + ": " + reason +
+        " — check Settings → Relay or Proxy engine if this keeps happening.");
+  } finally {
+    if (browsingToken === token) browsingToken = 0;
+    finished = true;
+    clearInterval(ticker);
+    paintTransport();
+  }
+}
+
+function hostOf(value) {
+  try { return new URL(value).hostname; } catch { return "the destination"; }
+}
+
+// Warm the tunnel before the first search: on idle, and as soon as someone
+// starts typing, so the controller handshake overlaps with their input.
+const warmRelay = () => primeRelay();
+if (typeof requestIdleCallback === "function") requestIdleCallback(warmRelay, { timeout: 1500 });
+else setTimeout(warmRelay, 1200);
+
+/* ---------------- recent destinations ---------------- */
+const RECENT_KEY = "seuss-recent";
+function readRecent() {
+  try {
+    const list = JSON.parse(localStorage.getItem(RECENT_KEY) || "[]");
+    return Array.isArray(list) ? list.filter(item => typeof item === "string").slice(0, 6) : [];
+  } catch { return []; }
+}
+function recentLabel(href) {
+  try {
+    const url = new URL(href);
+    const path = url.pathname === "/" ? "" : url.pathname.replace(/\/+$/, "").slice(0, 18);
+    return url.hostname.replace(/^www\./, "") + path;
+  } catch { return href.slice(0, 24); }
+}
+function renderRecent() {
+  const host = $("recent");
+  if (!host) return;
+  const list = readRecent();
+  host.textContent = "";
+  host.hidden = !list.length;
+  if (!list.length) return;
+  const label = document.createElement("span");
+  label.className = "recent-label";
+  label.textContent = "Recent";
+  host.append(label);
+  for (const href of list) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.go = href;
+    button.title = href;
+    button.textContent = recentLabel(href);
+    host.append(button);
+  }
+}
+function rememberRecent(href) {
+  const list = readRecent().filter(item => item !== href);
+  list.unshift(href);
+  try { localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, 6))); } catch {}
+  renderRecent();
+}
+renderRecent();
+$("recent").addEventListener("click", event => {
+  const button = event.target.closest("button[data-go]");
+  if (button) open(button.dataset.go);
+});
+for (const input of [q, addr]) input.addEventListener("pointerdown", warmRelay, { once: true });
+for (const input of [q, addr]) input.addEventListener("keydown", warmRelay, { once: true });
+
+$("searchForm").addEventListener("submit", event => { event.preventDefault(); if (q.value.trim()) open(q.value); });
+$("addrForm").addEventListener("submit", event => { event.preventDefault(); if (addr.value.trim()) open(addr.value); });
+$("chips").addEventListener("click", event => {
+  const button = event.target.closest("button[data-go]");
+  if (button) open(button.dataset.go);
+});
+$("home").addEventListener("click", () => {
+  // Abandon any navigation still in flight, so its late result cannot pull the
+  // reader back into the view they just left.
+  openToken++;
+  hero.style.display = ""; view.classList.remove("on"); clearError(); rememberQuery(""); q.focus();
+  window.dispatchEvent(new Event("seuss:home"));
+});
+// Tab disguise. The disguise itself lives in cloak.js, which the arcade loads
+// too, so the tab stays cloaked when a game opens on that page. This half is
+// only the picker in Settings plus the buttons that trigger it.
+function markCloakButtons() {
+  const host = $("cloakOpts");
+  if (!host) return;
+  const cloak = SeussCloak.current();
+  for (const button of host.querySelectorAll("button[data-cloak]"))
+    button.setAttribute("aria-pressed", String(button.dataset.cloak === cloak));
+}
+function applyCloak(name) { SeussCloak.apply(name); }
+document.addEventListener("seuss-cloak-change", markCloakButtons);
+markCloakButtons();
+// "Open cloaked" puts a real blank tab in front and disguises this one, so the
+// tab strip does not read Seuss Search. Following the link inline used to
+// replace this page with about:blank and lose the search with it.
+// The landing card is hidden while a game is open, so the toolbar keeps its own
+// button: cloaking has to stay possible with the player on screen.
+function openCloakedTab() {
+  if (SeussCloak.current() === "off") applyCloak("blank");
+  const blank = window.open("about:blank", "_blank");
+  if (blank) {
+    try { blank.opener = null; } catch {}
+    try { blank.focus(); } catch {}
+  }
+}
+$("cloakOpts").addEventListener("click", event => {
+  const button = event.target.closest("button[data-cloak]");
+  if (button) applyCloak(button.dataset.cloak);
+});
+// The pill reopens this page in a tab with no host in its address bar; its
+// button runs in the sandboxed frame beside it, where a Blob URL is opaque.
+// Rebuilt on every disguise change, so the tab carries the one that is on
+// at the moment it is clicked.
+(function () {
+  const frame = $("blobPillFrame");
+  if (!frame || !SeussCloak.blob) return;
+  const rebuild = () => SeussCloak.blob(frame);
+  rebuild();
+  document.addEventListener("seuss-cloak-change", rebuild);
+})();
+const cloakLink = document.querySelector(".cloaked a");
+if (cloakLink) cloakLink.addEventListener("click", event => { event.preventDefault(); openCloakedTab(); });
+$("cloakNow").addEventListener("click", openCloakedTab);
+$("reload").addEventListener("click", () => {
+  if (!view.classList.contains("on")) return;
+  try { frame.contentWindow.location.reload(); } catch { if (addr.value) open(addr.value); }
+});
+$("back").addEventListener("click", () => { try { frame.contentWindow.history.back(); } catch {} });
+$("forward").addEventListener("click", () => { try { frame.contentWindow.history.forward(); } catch {} });
+// Fullscreen: a page on screen fills the screen, and the landing fills the
+// whole app. The button is a state toggle (aria-pressed keeps the state), Esc
+// always leaves, and a page inside the viewport keeps its own fullscreen grant.
+// iPhones have no Fullscreen API, so the button hides instead of failing.
+const fullscreenButton = $("fullscreenToggle");
+const canFullscreen = typeof document.documentElement.requestFullscreen === "function";
+if (!canFullscreen) fullscreenButton.hidden = true;
+function paintFullscreen() {
+  const active = Boolean(document.fullscreenElement);
+  // Keep the name "Fullscreen" and let aria-pressed carry the state: a toggle
+  // that renames itself makes assistive technology say "Exit fullscreen,
+  // pressed", which reads as a contradiction.
+  fullscreenButton.setAttribute("aria-pressed", String(active));
+  fullscreenButton.title = active ? "Exit fullscreen (F or Esc)" : "Fullscreen (F)";
+}
+function fullscreenTarget() {
+  // A page on screen is what the reader wants to fill the screen; the landing
+  // has no page, so there the whole app fills it.
+  return view.classList.contains("on") ? view : document.documentElement;
+}
+async function toggleFullscreen() {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else if (canFullscreen) await fullscreenTarget().requestFullscreen();
+  } catch (error) {
+    // A browser can refuse the request (not a user gesture, or a policy). The
+    // button then keeps its state; Esc and the next click still work.
+    console.warn("[Seuss search] Fullscreen was refused:", error);
+  } finally { paintFullscreen(); }
+}
+fullscreenButton.addEventListener("click", () => { void toggleFullscreen(); });
+document.addEventListener("fullscreenchange", paintFullscreen);
+
+addEventListener("keydown", event => {
+  if (event.key === "/" && document.activeElement !== q && document.activeElement !== addr) {
+    event.preventDefault();
+    (view.classList.contains("on") ? addr : q).focus();
+  }
+  if ((event.key === "f" || event.key === "F") && !event.ctrlKey && !event.metaKey &&
+      !event.altKey && !event.repeat) {
+    const active = document.activeElement;
+    if (active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.isContentEditable)) return;
+    event.preventDefault();
+    void toggleFullscreen();
+  }
+  if (event.key === "Escape") {
+    // Esc leaves fullscreen first; the same key must not also go home.
+    if (document.fullscreenElement) return;
+    if (!$("settings").hidden) { closeSettings(); return; }
+    if (view.classList.contains("on")) $("home").click();
+    else document.activeElement?.blur();
+  }
+});
+
+const clock = $("clock");
+function tickClock() {
+  clock.textContent = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" });
+}
+tickClock();
+setInterval(tickClock, 1000);
+
+const params = new URLSearchParams(location.search);
+const initial = params.get("q") || params.get("url");
+if (initial) whenUnlocked(() => open(initial));
+
+/* ---------------- settings ---------------- */
+let pendingRelay = readRelay();
+let pendingEngine = readEngine();
+
+function markActive(containerId, attribute, value) {
+  for (const button of $(containerId).querySelectorAll("button")) {
+    button.setAttribute("aria-pressed", String(button.dataset[attribute] === value));
+  }
+}
+function syncSettings() {
+  markActive("relayOpts", "relay", pendingRelay.mode || "default");
+  markActive("engineOpts", "engine", pendingEngine);
+  $("customUrl").value = pendingRelay.custom || "";
+  $("relayError").hidden = true;
+  $("relayError").textContent = "";
+  paintTransport();
+}
+function openSettings() { syncSettings(); $("settings").hidden = false; }
+function closeSettings() { $("settings").hidden = true; }
+
+$("settingsOpen").addEventListener("click", openSettings);
+$("quickSettings").addEventListener("click", openSettings);
+$("settingsClose").addEventListener("click", closeSettings);
+$("settings").addEventListener("click", event => { if (event.target === $("settings")) closeSettings(); });
+$("relayOpts").addEventListener("click", event => {
+  const button = event.target.closest("button[data-relay]");
+  if (!button) return;
+  pendingRelay.mode = button.dataset.relay;
+  markActive("relayOpts", "relay", pendingRelay.mode);
+});
+$("engineOpts").addEventListener("click", event => {
+  const button = event.target.closest("button[data-engine]");
+  if (!button) return;
+  pendingEngine = button.dataset.engine;
+  markActive("engineOpts", "engine", pendingEngine);
+  $("engineHint").textContent = pendingEngine === "epoxy"
+    ? "Epoxy starts first; libcurl remains the safety net. Useful when a TLS handshake fails in libcurl."
+    : pendingEngine === "libcurl"
+      ? "libcurl starts first; Epoxy remains the safety net for TLS handshakes libcurl cannot finish."
+      : "Auto starts with libcurl and retries through Epoxy on a TLS, connect or WebSocket handshake failure. A cancelled request never changes the engine. Applying reloads the relay.";
+});
+$("settingsApply").addEventListener("click", () => {
+  const custom = $("customUrl").value.trim();
+  if (pendingRelay.mode === "custom") {
+    const problem = relayUrlError(custom);
+    if (problem) {
+      $("relayError").textContent = problem;
+      $("relayError").hidden = false;
+      $("customUrl").focus();
+      return;
+    }
+  }
+  pendingRelay.custom = custom;
+  writeRelay(pendingRelay);
+  writeEngine(pendingEngine);
+  location.reload();
+});
+$("settingsReset").addEventListener("click", () => {
+  pendingRelay = { mode: null, custom: "" };
+  pendingEngine = "auto";
+  writeRelay(pendingRelay);
+  writeEngine(pendingEngine);
+  location.reload();
+});
+
+// "/" jumps into the search box from anywhere, the way a search page should.
+document.addEventListener("keydown", event => {
+  if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
+  const active = document.activeElement;
+  if (active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.isContentEditable)) return;
+  event.preventDefault();
+  q.focus();
+});
+
+
+// Reaching this point means every listener and the relay client are wired.
+window.__seussMarkReady?.();
+</script>
+</body>
+</html>

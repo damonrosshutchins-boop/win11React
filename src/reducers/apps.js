@@ -27,10 +27,10 @@ const appReducer = (state = defState, action) => {
   var tmpState = { ...state };
   if (action.type == "EDGELINK") {
     var obj = { ...tmpState["edge"] };
-    if (action.payload && action.payload.startsWith("http")) {
+    if (action.payload && action.payload.length != 0) {
+      // The Browser app is the Seuss Search proxy page, which accepts a URL or
+      // a plain query in ?q= and picks a direct visit or a web search itself.
       obj.url = action.payload;
-    } else if (action.payload && action.payload.length != 0) {
-      obj.url = "https://www.bing.com/search?q=" + action.payload;
     } else {
       obj.url = null;
     }
