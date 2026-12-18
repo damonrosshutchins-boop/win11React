@@ -58,11 +58,10 @@
     background:var(--a-blue);color:var(--a-white);transition:opacity .18s}
   .addr button:hover{opacity:.85}
   .actions{display:flex;gap:6px;flex:0 0 auto;align-items:center}
-  .actions button,.actions a{height:38px;min-width:38px;display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  .actions button{height:38px;min-width:38px;display:inline-flex;align-items:center;justify-content:center;gap:7px;
     padding:0 11px;border-radius:11px;border:1px solid var(--a-line);background:var(--a-white);
     font-size:14px;color:var(--a-soft);text-decoration:none;transition:background .18s,transform .18s,border-color .18s}
-  .actions button:hover,.actions a:hover{background:var(--a-wash);border-color:var(--a-blue);color:var(--a-blue-deep);transform:translateY(-1px)}
-  .actions a{font-weight:700;font-size:13px}
+  .actions button:hover{background:var(--a-wash);border-color:var(--a-blue);color:var(--a-blue-deep);transform:translateY(-1px)}
   /* The fullscreen button stays in the row as a state toggle: a blue fill says
      the app already fills the screen. hidden must win over the row's display. */
   .actions button[aria-pressed="true"]{background:var(--a-blue);border-color:var(--a-blue-deep);color:var(--a-white)}
@@ -138,15 +137,6 @@
     background:transparent;border:1px solid var(--a-line);color:var(--a-ink);font-size:11px;font-weight:400}
   .ql-edit{margin-top:auto;align-self:center;padding:6px 10px;font-size:10.5px;font-weight:700;color:var(--a-mut)}
   .ql-edit:hover{color:var(--a-blue-deep)}
-  .mini{display:flex;align-items:center;gap:11px;padding:13px 14px;text-decoration:none;color:var(--a-ink);
-    transition:transform .18s,border-color .18s}
-  .mini:hover{transform:translateY(-1px);border-color:var(--a-blue)}
-  .mini-icon{flex:0 0 auto;display:grid;place-items:center;width:34px;height:34px;border-radius:10px;
-    font-size:15px;color:var(--a-blue);background:var(--a-badge);border:1px solid var(--a-line)}
-  .mini-text{display:flex;flex-direction:column;line-height:1.3}
-  .mini-text b{font-size:13px;font-weight:800}
-  .mini-text small{font-size:10.5px;color:var(--a-mut)}
-  .mini-arrow{margin-left:auto;font-size:15px;color:var(--a-mut)}
   .cloaked{padding:14px 18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;text-align:center}
   .cloaked h2{margin:0;font-size:11px;letter-spacing:1.4px;font-weight:800;color:var(--a-soft)}
   .cloaked p{margin:0;max-width:380px;font-size:10.5px;line-height:1.6;color:var(--a-mut)}
@@ -225,7 +215,6 @@
 
   @media (max-width:860px){
     .brand b,.pill{display:none}
-    .actions a span{display:none}
     .actions #forward,.actions #reload{display:none}
     .row-top,.row-bottom{grid-template-columns:1fr}
     .quick{order:2}
@@ -238,7 +227,7 @@
     .bar{flex-wrap:wrap;row-gap:9px}
     .addr{order:3;flex:1 1 100%;min-width:0}
     .actions{margin-left:auto;gap:5px}
-    .actions button,.actions a{height:40px;min-width:40px}
+    .actions button{height:40px;min-width:40px}
     .wordmark{font-size:18px;gap:7px}
     .wordmark .snow{font-size:20px}
     .hero-top{flex-wrap:wrap;row-gap:2px}
@@ -308,7 +297,7 @@
           </form>
           <p class="note"><b>note:</b> pages load through a Wisp relay, not a direct link. Queries start on DuckDuckGo, then fall through to Bing and Mojeek if a bot check appears. libcurl is the first engine and Epoxy catches TLS handshakes it cannot finish.</p>
           <div class="hero-actions">
-            <a class="cta" href="https://github.com/damonrosshutchins-boop/Dr-seuss-Moives-Games-test" target="_blank" rel="noopener">↗ Source on GitHub</a>
+            <a class="cta" href="https://github.com/damonrosshutchins-boop/win11React/tree/master/public/search" target="_blank" rel="noopener">↗ Source on GitHub</a>
             <button type="button" class="speed" id="relaySpeed" title="Test this relay's connection speed">Testing relay…</button>
             <button type="button" class="speed" id="transportPill" title="Open proxy engine diagnostics">Engine · starting…</button>
           </div>
@@ -329,7 +318,7 @@
           <button type="button" class="ql-edit" id="quickSettings">✎ Relay settings</button>
         </aside>
       </div>
-      <div class="row row-bottom" style="grid-template-columns:minmax(0,1fr)">
+      <div class="row row-bottom">
         <div class="card cloaked">
           <h2>Open cloaked</h2>
           <p>Open a blank tab so this one isn’t left showing Seuss Search on your screen.</p>
@@ -473,9 +462,6 @@ window.__seussReady = false;
 // The ?v= keeps returning visitors off a cached copy of the client, so a new
 // search endpoint or transport change reaches them on the next load.
 import { browse, resolveTarget, searchFallbacks, isChallengePage, frameDestination, frameState, frameReadiness, recoverFrame, frameFailure, isRelayOrigin, relayEndpoint, readRelay, writeRelay, relayUrlError, relayLabel, measureRelaySpeed, measureRelayPings, primeRelay, readEngine, writeEngine, transportStatus, resetTransportPreferences, explainFailure, isTransientFailure } from "./search-client.js?v=31";
-// This copy is not behind the arcade password gate, so start-up tasks run now.
-const whenUnlocked = callback => callback();
-
 const $ = id => document.getElementById(id);
 const hero = $("hero"), view = $("view"), frame = $("frame"), err = $("err");
 const addr = $("addr"), q = $("q"), viewTitle = $("viewTitle"), viewStage = $("viewStage");
@@ -636,13 +622,11 @@ if ($("diagCopy")) $("diagCopy").addEventListener("click", async () => {
 // Warm the tunnel first: a throughput probe started at the same time splits the
 // connection in half and makes the first search slower than it needs to be.
 const cachedAt = paintCachedSpeed();
-whenUnlocked(() => {
-  void primeRelay().finally(() => {
-    paintTransport();
-    setTimeout(() => testSpeed(!cachedAt || Date.now() - cachedAt > 600000 ? "refresh" : "auto"), 600);
-  });
-  setInterval(() => { if (!document.hidden) { testSpeed("auto"); paintTransport(); } }, 300000);
+void primeRelay().finally(() => {
+  paintTransport();
+  setTimeout(() => testSpeed(!cachedAt || Date.now() - cachedAt > 600000 ? "refresh" : "auto"), 600);
 });
+setInterval(() => { if (!document.hidden) { testSpeed("auto"); paintTransport(); } }, 300000);
 
 function showError(message) {
   // The error card lives inside the view, so an error raised before the first
@@ -1112,7 +1096,7 @@ setInterval(tickClock, 1000);
 
 const params = new URLSearchParams(location.search);
 const initial = params.get("q") || params.get("url");
-if (initial) whenUnlocked(() => open(initial));
+if (initial) open(initial);
 
 /* ---------------- settings ---------------- */
 let pendingRelay = readRelay();

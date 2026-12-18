@@ -602,9 +602,7 @@
     }
     if (hero) {
       var scheduleEntry = function () { setTimeout(burstLanding, 500); };
-      if (window.SeussGate && !window.SeussGate.unlocked)
-        window.addEventListener("seuss:unlocked", scheduleEntry, { once: true });
-      else scheduleEntry();
+      scheduleEntry();
       window.addEventListener("seuss:home", function () {
         setTimeout(burstLanding, 40);
       }, { passive: true });

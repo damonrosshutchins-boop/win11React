@@ -13,7 +13,7 @@ const config = ({ mode }) => {
           // runtime and service worker, so keep it out of the React precache
           // and never answer its navigations with the React app shell.
           globIgnores: ["search/**"],
-          navigateFallbackDenylist: [/\/search\//],
+          navigateFallbackDenylist: [/\/search(?:\/|$|\?)/],
         },
       }),
     ],

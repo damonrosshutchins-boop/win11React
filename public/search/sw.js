@@ -1,4 +1,5 @@
-// GitHub Pages-compatible worker bootstrap.
+// GitHub Pages-compatible worker bootstrap. win11React search-only copy:
+// the arcade Cookie Clicker and Paper Mario hooks are removed.
 // Never let a missing or broken dependency abort service-worker installation.
 (() => {
   const root = new URL("./", self.location.href);
@@ -35,7 +36,7 @@
   // Ads and trackers are refused here, before the proxy opens a connection for
   // them. The routing prefix encodes the destination host in one path segment,
   // so the target is recovered from that and matched against ad networks only:
-  // game and media hosts are never on this list.
+  // site and media hosts are never on this list.
   const AD_HOSTS = /^(?:[a-z0-9-]+\.)*(?:adsterra\.com|popads\.net|propellerads\.com|onclickads\.net|google-analytics\.com|googletagmanager\.com|doubleclick\.net|googlesyndication\.com|googleadservices\.com|googletagservices\.com|adservice\.google\.[a-z.]+|adnxs\.com|amazon-adsystem\.com|criteo\.(?:com|net)|taboola\.com|outbrain\.com|pubmatic\.com|rubiconproject\.com|openx\.net|moatads\.com|adsrvr\.org|casalemedia\.com|sharethrough\.com|teads\.tv|smartadserver\.com|yieldmo\.com|mgid\.com|zedo\.com|advertising\.com|adroll\.com|quantserve\.com|bluekai\.com|demdex\.net|everesttech\.net|bidswitch\.net|33across\.com|gumgum\.com|smaato\.net|inmobi\.com|applovin\.com|unityads\.unity3d\.com|vungle\.com|chartboost\.com|ironsrc\.com|adcolony\.com|fyber\.com|tapjoy\.com|scorecardresearch\.com|sitescout\.com|turn\.com)$/;
   // The routing prefix encodes the destination in one path segment, so both the
   // ad check and the base rewrite recover it the same way, from one place.
@@ -100,38 +101,6 @@
     headers.delete("content-encoding");
     return new Response(patched, { status: response.status, statusText: response.statusText, headers });
   }
-  // Cookie Clicker runs in a cross-origin proxied frame, so the player page
-  // cannot reach it to inject the menu. Add the loader to the mirror's HTML
-  // instead; it runs inside the game and waits for Game.ready before opening.
-  const COOKIE_MIRROR_HOST = "plasma4.github.io";
-  async function injectCookieClickerMod(event, response) {
-    if (!response || !response.body) return response;
-    const target = encodedTarget(event.request.url);
-    if (!target || target.hostname !== COOKIE_MIRROR_HOST ||
-      (target.pathname !== "/cookieclicker/" && target.pathname !== "/cookieclicker/index.html"))
-      return response;
-    if (!/text\/html/i.test(response.headers.get("content-type") || "")) return response;
-    const html = await response.clone().text();
-    if (html.includes("data-seuss-cookie-mod")) return response;
-    // A fresh save asks for a language, and that modal would cover the menu we
-    // open on boot. Write the same key the game's language picker writes before
-    // window.onload reads it. A save that already chose a language is untouched.
-    const languageTag = '<script data-seuss-cookie-lang>(function(){try{var k="CookieClickerLang",p="' + COOKIE_MIRROR_HOST + '@",v=localStorage.getItem(k)||localStorage.getItem(p+k);if(!v||v==="undefined")localStorage.setItem(k,"EN");}catch(e){}})()</script>';
-    const withLanguage = /<head[^>]*>/i.test(html)
-      ? html.replace(/<head[^>]*>/i, match => match + languageTag)
-      : /<html[^>]*>/i.test(html)
-        ? html.replace(/<html[^>]*>/i, match => match + languageTag)
-        : languageTag + html;
-    const scriptUrl = new URL("assets/cookie-clicker-mod-menu.js?v=__COOKIE_MOD_VERSION__", self.location.href).href;
-    const tag = '<script src="' + scriptUrl + '" data-seuss-cookie-mod></script>';
-    const patched = /<\/body\s*>/i.test(withLanguage)
-      ? withLanguage.replace(/<\/body\s*>/i, tag + "</body>")
-      : withLanguage + tag;
-    const headers = new Headers(response.headers);
-    headers.delete("content-length");
-    headers.delete("content-encoding");
-    return new Response(patched, { status: response.status, statusText: response.statusText, headers });
-  }
   async function proxyResponse(event) {
     let response = await self.$scramjetController.route(event);
     try {
@@ -139,41 +108,9 @@
     } catch (error) {
       console.warn("[Seuss proxy] Base resolution skipped:", error);
     }
-    try {
-      return await injectCookieClickerMod(event, response);
-    } catch (error) {
-      console.warn("[Seuss proxy] Cookie Clicker injection skipped:", error);
-      return response;
-    }
-  }
-  // Paper Mario runs a GameCube emulator that needs cross-origin isolation.
-  // GitHub Pages cannot send COOP/COEP, and this worker may already control
-  // the page when it is opened from the arcade, so add the headers here too.
-  // The page's own isolation worker covers direct visits (and older copies of
-  // this worker) where this one is not yet in control.
-  const COI_PREFIX = new URL("games/paper-mario-ttyd/", root).pathname;
-  async function isolatedResponse(request) {
-    const response = await fetch(request);
-    if (!response || response.status === 0) return response;
-    const headers = new Headers(response.headers);
-    // fetch() hands back a decoded body while preserving these upstream
-    // headers; keeping them would make the browser decode it twice.
-    headers.delete("content-encoding");
-    headers.delete("content-length");
-    headers.set("Cross-Origin-Opener-Policy", "same-origin");
-    headers.set("Cross-Origin-Embedder-Policy", "credentialless");
-    return new Response(response.body, {
-      status: response.status,
-      statusText: response.statusText,
-      headers
-    });
+    return response;
   }
   self.addEventListener("fetch", (event) => {
-    const requestUrl = new URL(event.request.url);
-    if (requestUrl.origin === self.location.origin && requestUrl.pathname.startsWith(COI_PREFIX)) {
-      event.respondWith(isolatedResponse(event.request));
-      return;
-    }
     if (!controllerLoaded) return;
     try {
       // The page probes a synthetic path under its frame prefix to prove the
@@ -204,9 +141,9 @@
   // browser may stop the worker mid-install and leave the old build controlling.
   self.addEventListener("install", (event) => event.waitUntil(self.skipWaiting()));
   self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
-  // An updated worker can stay in "waiting" while another arcade tab is open.
-  // Let the player promote it on demand instead of making the visitor close
-  // every tab before a proxy fix can take effect.
+  // An updated worker can stay in "waiting" while another tab is open. Let the
+  // page promote it on demand instead of making the visitor close every tab
+  // before a proxy fix can take effect.
   self.addEventListener("message", (event) => {
     if (event.data === "seuss-skip-waiting" && typeof self.skipWaiting === "function")
       event.waitUntil(self.skipWaiting());

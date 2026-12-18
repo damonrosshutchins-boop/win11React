@@ -60,7 +60,7 @@ export const EdgeMenu = () => {
                 id="seussSearch"
                 title="Seuss Search"
                 src={src}
-                allow="autoplay; fullscreen; clipboard-write; encrypted-media; picture-in-picture"
+                allow="autoplay; fullscreen; clipboard-write; encrypted-media; picture-in-picture; gamepad"
                 allowFullScreen
                 className="w-full h-full"
                 frameBorder="0"
