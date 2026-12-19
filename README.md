@@ -86,17 +86,27 @@ Miniplay, still fail through a proxy because they only run on their own host.
 A Store app named **Games** (`src/containers/applications/apps/assets/store-extra.json`)
 opens `public/search/games.html`, a local launcher for the playable browser
 builds from the
-[Ultimate Catalog of Web Game Ports](https://github.com/Carter54git/Ultimate-Catalog-Of-Web-Game-Ports).
+[Ultimate Catalog of Web Game Ports](https://github.com/Carter54git/Ultimate-Catalog-Of-Web-Game-Ports)
+and [DuckMath](https://github.com/gabadagabadgoo/duckmath.github.io).
 Every game opens through `public/search/player.html` inside the Games window,
 with a Back to Games button in the player bar. The Games entry sets
 `allowGamePermissions` so the iframe can pass autoplay, fullscreen and gamepad
 permissions to the player. All game traffic uses the same Seuss Search proxy
-and Wisp relay as the other Store games and no Cloudflare Worker relay is used. The launcher list is generated into
-`public/search/games-catalog.js` by `scripts/update-games-catalog.mjs` (or
-`npm run games:catalog`). The generator keeps only catalog rows that have a
-playable link, removes adult, NSFW, furry and femboy entries, and removes links
-hosted on Worker test domains. It currently lists 653 games. Source-only catalog
-entries without a playable build are not listed.
+and Wisp relay as the other Store games and no Cloudflare Worker relay is used.
+The launcher list is generated into `public/search/games-catalog.js` by
+`scripts/update-games-catalog.mjs` (or `npm run games:catalog`). The generator
+keeps only entries that have a playable link, removes adult, NSFW, furry and
+femboy entries, and removes links hosted on Worker test domains. For DuckMath it
+rewrites the retired `maddox05.github.io/basic-ruffle-player` base to DuckMath's
+current `classroomlesson.github.io/basic-ruffle-player` mirror (the relay cannot
+reach `db.duckmath.org`), points retired or slow links at their live pages
+(I/O Pinball, Five Nights at Freddy's Web, and the Scratch embeds for Fortnite Z
+and Paper Minecraft), and skips `Sh3llSh0ck` because `eggshock.net` no longer
+serves a game. The generator also checks that the DuckMath README and
+`backup_classes.json` list the same games. Each entry records its source
+(`Ultimate Catalog` or `DuckMath`); cards show it and search includes it. It
+currently lists 904 games: 653 from the Ultimate Catalog and 251 from DuckMath.
+Source-only catalog entries without a playable build are not listed.
 
 ![Home](./public/img/home.jpg)
 
