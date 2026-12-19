@@ -1,0 +1,178 @@
+// Build public/search/games-catalog.js from the Ultimate Catalog of Web Game
+// Ports README. Only playable builds (rows with a play link) are kept.
+//
+// Usage:
+//   node scripts/update-games-catalog.mjs [README path or URL]
+//
+// The catalog is filtered before it reaches the site:
+//   - no adult/NSFW, furry, or femboy entries;
+//   - no links hosted on a Cloudflare Worker test domain (no workers.dev);
+//   - no duplicate play URLs.
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const DEFAULT_SOURCE =
+  "https://raw.githubusercontent.com/Carter54git/Ultimate-Catalog-Of-Web-Game-Ports/main/README.md";
+const OUT = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  "../public/search/games-catalog.js",
+);
+
+// Keep this list strict. The user asked for zero NSFW, furry, or femboy games,
+// including the named entries and any others in the catalog.
+const BLOCKED = [
+  /\bnsfw\b/i,
+  /\bporn/i,
+  /\bhentai\b/i,
+  /\beroge\b/i,
+  /\bfemboy\b/i,
+  /\bfurry\b/i,
+  /\bprotogen\b/i,
+  /\byiff\b/i,
+  /\bsex\s+with\b/i,
+  /\bsex\s+simulator\b/i,
+  /\bdoki\s+doki(\s+literature\s+club)?\b/i,
+  /\bmy\s+dictator\s+stalin\b/i,
+  /\bstalin-yuri\b/i,
+  /\bmy\s+femboy\s+roommate\b/i,
+  /\bmfr-webport\b/i,
+  /\bcute-orange-cat\/mfr\b/i,
+  /\bmy\s+furry\s+protogen\b/i,
+  /\bmy-furry-protogen\b/i,
+  /\bmy\s+talking\s+baby\s+hippo\b/i,
+  /\bgn-math\.dev\/\?id=840\b/i,
+  /\bmyulk\b/i,
+  /\bswhport\b/i,
+  /\bemeraldgreenr\b/i,
+  /\batreyu802\b/i,
+  /\bmachosallad\/myulk\b/i,
+  /\bhitler\b/i,
+  /\bepstein\b/i,
+  /\bbat\s+to\s+bed\b/i,
+  /\bbeat\s+banger\b/i,
+  /\bchasing\s+tails\b/i,
+  /\bgenital\s+jousting\b/i,
+  /\bajtabjs\/bbport\b/i,
+  /\bgays-studio\/(?:battobed|mfr|chasingtails)/i,
+  /\bclass\s+of\s+['’]?09\b/i,
+  /\bclass-of-09\b/i,
+  /\bfear\s*(?:&|and)\s*hunger\b/i,
+  /\btsukihime\b/i,
+  /\bkagetsu\s+tohya\b/i,
+  /\bkagetstream\b/i,
+  /\bpenthouse\s+paradise\b/i,
+  /\bduke-penthouse\b/i,
+  /\bwebfishing\b/i,
+  /\bweb-fishing\b/i,
+  /\byandere\s+simulator\b/i,
+];
+
+const isBlocked = (text) => BLOCKED.some((pattern) => pattern.test(text));
+
+function parseCatalog(markdown) {
+  const rows = [];
+  let letter = "";
+  for (const line of markdown.split(/\r?\n/)) {
+    const heading = line.match(/^##\s+([A-Z#])\s+<sub>·\s*(\d+)<\/sub>/);
+    if (heading) {
+      letter = heading[1];
+      continue;
+    }
+    if (!line.trimStart().startsWith("|")) continue;
+    const cells = line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((cell) => cell.trim());
+    if (cells.length !== 3) continue;
+    if (/^:?-{2,}:?$/.test(cells[0]) || cells[0].toLowerCase() === "game") continue;
+
+    const name = cells[0].replace(/⭐/g, "").replace(/\s+/g, " ").trim();
+    const play = cells[1].match(/\((https?:\/\/[^)\s]+)\)/);
+    const source = cells[2].match(/\((https?:\/\/[^)\s]+)\)/);
+    if (!name) continue;
+    rows.push({
+      name,
+      letter: /^[A-Z#]$/.test(letter) ? letter : "#",
+      play: play ? play[1].trim() : "",
+      source: source ? source[1].trim() : "",
+    });
+  }
+  return rows;
+}
+
+function isWorkerHost(url) {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return host === "workers.dev" || host.endsWith(".workers.dev");
+  } catch {
+    return true;
+  }
+}
+
+async function main() {
+  const source = process.argv[2] || DEFAULT_SOURCE;
+  const markdown = /^https?:\/\//i.test(source)
+    ? await (await fetch(source)).text()
+    : await readFile(source, "utf8");
+
+  const rows = parseCatalog(markdown);
+  const playable = rows.filter((row) => row.play);
+  const blocked = playable.filter((row) => isBlocked(`${row.name} ${row.play} ${row.source}`));
+  const blockedAll = rows.filter((row) => isBlocked(`${row.name} ${row.play} ${row.source}`));
+
+  const seen = new Set();
+  const games = [];
+  let skippedHost = 0;
+  let skippedDupe = 0;
+  let skippedInvalid = 0;
+
+  for (const row of playable) {
+    if (isBlocked(`${row.name} ${row.play} ${row.source}`)) continue;
+    let href;
+    try {
+      const parsed = new URL(row.play);
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw new Error("bad protocol");
+      href = parsed.href;
+    } catch {
+      skippedInvalid++;
+      continue;
+    }
+    if (isWorkerHost(href)) {
+      skippedHost++;
+      continue;
+    }
+    if (seen.has(href)) {
+      skippedDupe++;
+      continue;
+    }
+    seen.add(href);
+    games.push({ name: row.name, url: href, letter: row.letter });
+  }
+
+  if (!games.length) throw new Error("No games parsed from the catalog.");
+  for (const game of games) {
+    if (isBlocked(`${game.name} ${game.url}`)) {
+      throw new Error(`Blocked game remained in output: ${game.name}`);
+    }
+    if (isWorkerHost(game.url)) throw new Error(`Worker host remained: ${game.url}`);
+  }
+
+  const body = games.map((game) => JSON.stringify(game)).join(",\n");
+  const output = `// Generated by scripts/update-games-catalog.mjs from the Ultimate Catalog of\n// Web Game Ports. Playable browser builds only. Adult/NSFW, furry, and femboy\n// entries and Worker-hosted links are filtered out.\nwindow.GAMES_CATALOG = [\n${body}\n];\n`;
+  if (/workers\.dev/i.test(output)) throw new Error("Worker host string found in output.");
+
+  await mkdir(dirname(OUT), { recursive: true });
+  await writeFile(OUT, output, "utf8");
+
+  console.log(`Catalog rows: ${rows.length}`);
+  console.log(`Playable builds: ${playable.length}`);
+  console.log(`Blocked playable rows: ${blocked.length} (${[...new Set(blocked.map((row) => row.name))].join("; ")})`);
+  console.log(`Blocked rows overall: ${blockedAll.length}`);
+  console.log(`Skipped Worker hosts: ${skippedHost}`);
+  console.log(`Skipped duplicate URLs: ${skippedDupe}`);
+  console.log(`Skipped invalid URLs: ${skippedInvalid}`);
+  console.log(`Wrote ${games.length} games to ${OUT}`);
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

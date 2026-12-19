@@ -41,6 +41,7 @@
     "build": "vite build",
     "ghbuild": "CI=false vite build",
     "prettier": "prettier --write .",
+    "games:catalog": "node scripts/update-games-catalog.mjs",
     "turbuild": "react-scripts build",
     "tauri": "tauri",
     "crowdin": "crowdin"

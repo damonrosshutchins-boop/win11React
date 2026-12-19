@@ -17,6 +17,9 @@
     font:12px/1.3 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
   #bar{flex:0 0 auto;display:flex;align-items:center;gap:10px;height:30px;padding:0 10px;
     background:#11151d;border-bottom:1px solid #232a36;user-select:none}
+  #back{flex:0 0 auto;height:22px;padding:0 8px;border:1px solid #2a3344;border-radius:6px;background:#1a2231;color:#cfd6e4;font:inherit;font-weight:600;cursor:pointer}
+  #back:hover{background:#243147;color:#fff}
+  #back[hidden]{display:none}
   #lock{flex:0 0 auto;width:7px;height:7px;border-radius:50%;background:#3ddc84;box-shadow:0 0 6px rgba(61,220,132,.7)}
   #lock.busy{background:#ffb020;box-shadow:0 0 6px rgba(255,176,32,.7)}
   #lock.bad{background:#ff5d5d;box-shadow:0 0 6px rgba(255,93,93,.7)}
@@ -38,6 +41,7 @@
 </head>
 <body>
 <div id="bar">
+  <button type="button" id="back" title="Back to Games" aria-label="Back to Games" hidden>← Games</button>
   <span id="lock" aria-hidden="true"></span>
   <span id="site">Connecting…</span>
   <span id="stage" aria-live="polite"></span>
@@ -67,10 +71,24 @@ const lockEl = document.getElementById("lock");
 const errEl = document.getElementById("err");
 const errText = document.getElementById("errText");
 const retryBtn = document.getElementById("retry");
+const backBtn = document.getElementById("back");
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const params = new URLSearchParams(location.search);
 const raw = (params.get("url") || "").trim();
+
+// Games launched from the Games app navigate this frame to the player. Show a
+// back button so the Games list is one click away; Store games have no back link.
+if (params.get("from") === "games") {
+  const backTarget = new URL("games.html", location.href).href;
+  backBtn.hidden = false;
+  backBtn.addEventListener("click", () => {
+    let fromGames = false;
+    try { fromGames = new URL(document.referrer).pathname === new URL(backTarget).pathname; } catch {}
+    if (fromGames && history.length > 1) history.back();
+    else location.href = backTarget;
+  });
+}
 
 let target = null;
 try {

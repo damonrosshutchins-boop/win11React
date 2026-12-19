@@ -81,6 +81,23 @@ jsDelivr paths from the same raw.githack repository instead.
 Games with a domain lock in their code, such as the X Trench Run embed on
 Miniplay, still fail through a proxy because they only run on their own host.
 
+#### Games app (this fork)
+
+A Store app named **Games** (`src/containers/applications/apps/assets/store-extra.json`)
+opens `public/search/games.html`, a local launcher for the playable browser
+builds from the
+[Ultimate Catalog of Web Game Ports](https://github.com/Carter54git/Ultimate-Catalog-Of-Web-Game-Ports).
+Every game opens through `public/search/player.html` inside the Games window,
+with a Back to Games button in the player bar. The Games entry sets
+`allowGamePermissions` so the iframe can pass autoplay, fullscreen and gamepad
+permissions to the player. All game traffic uses the same Seuss Search proxy
+and Wisp relay as the other Store games and no Cloudflare Worker relay is used. The launcher list is generated into
+`public/search/games-catalog.js` by `scripts/update-games-catalog.mjs` (or
+`npm run games:catalog`). The generator keeps only catalog rows that have a
+playable link, removes adult, NSFW, furry and femboy entries, and removes links
+hosted on Worker test domains. It currently lists 653 games. Source-only catalog
+entries without a playable build are not listed.
+
 ![Home](./public/img/home.jpg)
 
 ## Translation

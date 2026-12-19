@@ -11,6 +11,7 @@ export const IFrame = (props) => {
   // which loads the original site with all traffic relayed. Other apps embed
   // their URL directly.
   var proxied = wnapp.gameProxy === true;
+  var allowGame = proxied || data.allowGamePermissions === true;
   var src = proxied ? gamePlayerUrl(data.url) : data.url;
 
   return wnapp.hide ? null : (
@@ -42,11 +43,11 @@ export const IFrame = (props) => {
             <iframe
               src={src}
               allow={
-                proxied
+                allowGame
                   ? "camera; microphone; autoplay; fullscreen; gamepad; clipboard-write; encrypted-media; picture-in-picture"
                   : "camera;microphone"
               }
-              allowFullScreen={proxied}
+              allowFullScreen={allowGame}
               className="w-full h-full"
               frameborder="0"
             ></iframe>
