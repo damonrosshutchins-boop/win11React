@@ -58,6 +58,23 @@ export const gameOriginalUrl = (url) => {
   return "https://" + host + path + parsed.search + parsed.hash;
 };
 
+// Blender Web needs cross-origin isolation for its WebGPU worker threads. A
+// frame inside the desktop app cannot get that isolation, so open it in its own
+// top-level window through the proxy player.
+export const gameNeedsOwnWindow = (url) => {
+  if (typeof url !== "string") return false;
+  try {
+    const parsed = new URL(normalizeGameUrl(url).trim());
+    return (
+      parsed.protocol === "https:" &&
+      parsed.hostname.toLowerCase() === "developer.puter.com" &&
+      /^\/labs\/blender-web(?:\/|$)/i.test(parsed.pathname)
+    );
+  } catch (e) {
+    return false;
+  }
+};
+
 // Page that loads the original game site through the proxy. It lives in the
 // /search/ scope so it shares the Seuss Search service worker and runtime.
 export const gamePlayerUrl = (url) => {

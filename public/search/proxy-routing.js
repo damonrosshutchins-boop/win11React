@@ -33,3 +33,19 @@ export function socketTarget(url) {
   parsed.port = "443";
   return typeof url === "string" ? parsed.href : parsed;
 }
+
+// Blender Web at Puter Labs creates WebGPU worker threads with shared WebAssembly
+// memory. Browsers allow that only on a cross-origin isolated page, so the proxy
+// player adds COOP/COEP headers for this page when it runs as its own window.
+const ISOLATED_HOST = "developer.puter.com";
+const ISOLATED_PATH = /^\/labs\/blender-web(?:\/|$)/i;
+export function needsIsolation(url) {
+  try {
+    const parsed = new URL(typeof url === "string" ? url : url.href);
+    return parsed.protocol === "https:" &&
+      parsed.hostname.toLowerCase() === ISOLATED_HOST &&
+      ISOLATED_PATH.test(parsed.pathname);
+  } catch {
+    return false;
+  }
+}

@@ -1,4 +1,5 @@
 import { allApps } from "../utils";
+import { gameNeedsOwnWindow, gamePlayerUrl } from "../utils/gameProxy.js";
 
 var dev = "";
 if (import.meta.env.MODE == "development") {
@@ -93,6 +94,12 @@ const appReducer = (state = defState, action) => {
     for (var i = 0; i < keys.length; i++) {
       var obj = state[keys[i]];
       if (obj.action == action.type) {
+        if (gameNeedsOwnWindow(obj.data && obj.data.url)) {
+          if (action.payload == "full") {
+            window.open(gamePlayerUrl(obj.data.url), "_blank", "noopener");
+          }
+          return state;
+        }
         tmpState = { ...state };
 
         if (action.payload == "full") {

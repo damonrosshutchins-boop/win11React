@@ -46,7 +46,7 @@
   <!-- No sandbox: the proxied game is served from this origin, so a sandbox is
        not an isolation boundary. -->
   <iframe id="frame" title="Game viewport"
-    allow="clipboard-write; autoplay; fullscreen; gamepad; encrypted-media; camera; microphone"
+    allow="clipboard-write; autoplay; fullscreen; gamepad; encrypted-media; camera; microphone; cross-origin-isolated"
     allowfullscreen referrerpolicy="no-referrer"></iframe>
   <div id="err" hidden role="alert">
     <div id="errCard">
@@ -57,7 +57,8 @@
   </div>
 </div>
 <script type="module">
-import { browse, frameDestination, explainFailure, isTransientFailure } from "./search-client.js?v=33";
+import { browse, frameDestination, explainFailure, isTransientFailure } from "./search-client.js?v=34";
+import { needsIsolation } from "./proxy-routing.js?v=3";
 
 const frame = document.getElementById("frame");
 const siteEl = document.getElementById("site");
@@ -195,9 +196,92 @@ frame.addEventListener("load", () => {
   if (dest) paintSite(dest);
 });
 
-retryBtn.addEventListener("click", () => { open(); });
+retryBtn.addEventListener("click", () => {
+  if (target && needsIsolation(target) && !window.crossOriginIsolated) {
+    try { sessionStorage.removeItem("seuss-isolated-" + target.href); } catch {}
+    location.reload();
+    return;
+  }
+  open();
+});
 
-open();
+// Blender Web needs SharedArrayBuffer for its WebGPU worker threads. A service
+// worker can add the COOP/COEP headers that enable it, but only after the worker
+// controls this page. Reload once to pick up those headers; nested frames cannot
+// be cross-origin isolated, so only do this for a top-level player page.
+function workerSupportsIsolation(waitMs) {
+  return new Promise((resolve) => {
+    if (!navigator.serviceWorker.controller) return resolve(false);
+    let done = false;
+    const finish = (value) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      navigator.serviceWorker.removeEventListener("message", onMessage);
+      resolve(value);
+    };
+    const onMessage = (event) => {
+      if (event.data && event.data.type === "seuss-isolation-ready") finish(true);
+    };
+    const timer = setTimeout(() => finish(false), waitMs);
+    navigator.serviceWorker.addEventListener("message", onMessage);
+    try { navigator.serviceWorker.controller.postMessage("seuss-isolation-ready"); }
+    catch { finish(false); }
+  });
+}
+
+async function isolatePage() {
+  if (!target || !needsIsolation(target) || window.crossOriginIsolated) return "";
+  if (window.top !== window) return "embedded";
+  const key = "seuss-isolated-" + target.href;
+  try {
+    if (sessionStorage.getItem(key) === "1") return "failed";
+  } catch { return "failed"; }
+  if (!("serviceWorker" in navigator)) return "failed";
+  try {
+    const registration = await navigator.serviceWorker.register("./sw.js", {
+      scope: new URL("./", location.href).pathname,
+      updateViaCache: "none",
+    });
+    await registration.update().catch(() => {});
+    // A returning visitor can have an older worker in control. Wait for the
+    // updated worker (with the isolation headers) to take over before reload.
+    const deadline = Date.now() + 10000;
+    let ready = false;
+    while (Date.now() < deadline) {
+      if (registration.waiting) registration.waiting.postMessage("seuss-skip-waiting");
+      if (await workerSupportsIsolation(350)) { ready = true; break; }
+      await sleep(150);
+    }
+    if (!ready) return "failed";
+    sessionStorage.setItem(key, "1");
+    location.reload();
+    return "reloading";
+  } catch (error) {
+    console.info("[Seuss player] Isolation reload skipped:", error?.message || error);
+    return "failed";
+  }
+}
+
+async function start() {
+  const isolation = await isolatePage();
+  if (isolation === "reloading") return;
+  if (isolation === "embedded") {
+    paintSite(target.href);
+    retryBtn.hidden = true;
+    showError("Blender Web must open in its own window to use browser worker threads. Close this window and open the app again.");
+    return;
+  }
+  if (isolation === "failed") {
+    paintSite(target.href);
+    retryBtn.hidden = false;
+    showError("Blender Web needs browser worker threads, but the proxy could not enable them. Select Try again, or close this window and open the app again.");
+    return;
+  }
+  open();
+}
+
+start();
 </script>
 </body>
 </html>

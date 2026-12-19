@@ -31,6 +31,8 @@
         error: loadFailure,
         controllerUrl
       });
+    } else if (event.data === "seuss-isolation-ready") {
+      event.source?.postMessage({ type: "seuss-isolation-ready" });
     }
   });
   // Ads and trackers are refused here, before the proxy opens a connection for
@@ -272,6 +274,39 @@
     });
     return new Response(body, { status, headers });
   }
+  const ISOLATED_HOST = "developer.puter.com";
+  const ISOLATED_PATH = /^\/labs\/blender-web(?:\/|$)/i;
+  function needsIsolation(target) {
+    return !!target && target.protocol === "https:" &&
+      target.hostname.toLowerCase() === ISOLATED_HOST &&
+      ISOLATED_PATH.test(target.pathname);
+  }
+  function playerTarget(url) {
+    try {
+      const page = new URL(url);
+      if (page.origin !== self.location.origin) return null;
+      if (page.pathname !== new URL("player.html", root).pathname) return null;
+      const raw = page.searchParams.get("url");
+      return raw ? new URL(raw) : null;
+    } catch {
+      return null;
+    }
+  }
+  // Blender Web needs cross-origin isolation for SharedArrayBuffer worker
+  // threads. Only add these headers for its player page; other proxied sites
+  // keep the normal response headers. The isolated page embeds the proxied
+  // site in an iframe with the cross-origin-isolated permission.
+  function withIsolation(response) {
+    if (!response) return response;
+    const headers = new Headers(response.headers);
+    headers.set("Cross-Origin-Opener-Policy", "same-origin");
+    headers.set("Cross-Origin-Embedder-Policy", "require-corp");
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers
+    });
+  }
   async function proxyResponse(event) {
     let response = await self.$scramjetController.route(event);
     try {
@@ -279,6 +314,7 @@
     } catch (error) {
       console.warn("[Seuss proxy] Base resolution skipped:", error);
     }
+    if (needsIsolation(encodedTarget(event.request.url))) response = withIsolation(response);
     return response;
   }
   self.addEventListener("fetch", (event) => {
@@ -299,6 +335,17 @@
       if (blocked) {
         console.info("[Seuss ad block]", blocked);
         event.respondWith(new Response(null, { status: 204, statusText: "Blocked ad host" }));
+        return;
+      }
+      if (event.request.mode === "navigate" && needsIsolation(playerTarget(event.request.url))) {
+        event.respondWith(
+          fetch(event.request)
+            .then(response => response.ok ? withIsolation(response) : response)
+            .catch(error => {
+              console.warn("[Seuss proxy] Player page fetch failed:", error);
+              return Response.error();
+            })
+        );
         return;
       }
       if (self.$scramjetController.shouldRoute(event)) {

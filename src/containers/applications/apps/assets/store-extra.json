@@ -108,5 +108,16 @@
       "desc": "Eggs for Bart is a Simpsons parody horror game by Fleebs. In Chapter 1 you play as Homer and must collect two dozen eggs for Bart. Marge, Lisa and the rest of the family want the eggs too and will chase you.\nLater chapters follow Ned Flanders and Chief Wiggum as they look into the missing family.",
       "feat": "Simpsons parody horror game\nThree chapters: Homer, Ned Flanders and Chief Wiggum\nFan-made browser port of the Fleebs game"
     }
+  },
+  {
+    "name": "Blender Web",
+    "icon": "https://developer.puter.com/labs/blender-web/favicon.svg",
+    "type": "game",
+    "data": {
+      "type": "IFrame",
+      "url": "https://developer.puter.com/labs/blender-web/",
+      "desc": "Blender compiled to WebAssembly with a WebGPU backend. The real Blender interface runs and renders inside your browser tab, with no install or plugins.\nUse a recent Chrome or Edge browser with hardware WebGPU support. Blender Web opens in its own window through the proxy player so it can use browser worker threads.",
+      "feat": "Blender compiled to WebAssembly\nWebGPU rendering\nFull interface in the browser"
+    }
   }
 ]
