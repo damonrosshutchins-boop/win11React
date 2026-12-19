@@ -14,9 +14,7 @@ var { taskbar, desktop, pinned, recent } = {
     "Recycle Bin",
     "Store",
     "Browser",
-    "Github",
     "Spotify",
-    "Buy me a coffee",
   ],
   pinned: (localStorage.getItem("pinned") &&
     JSON.parse(localStorage.getItem("pinned"))) || [
@@ -27,14 +25,12 @@ var { taskbar, desktop, pinned, recent } = {
     "Settings",
     "Store",
     "Unescape",
-    "Buy me a coffee",
     "Notepad",
     "Whiteboard",
     "Calculator",
     "Spotify",
     "Twitter",
     "Terminal",
-    "Github",
     "Discord",
     "Camera",
   ],
@@ -43,15 +39,10 @@ var { taskbar, desktop, pinned, recent } = {
     "Mail",
     "Twitter",
     "Terminal",
-    "Github",
     "Spotify",
     "Edge",
   ],
 };
-
-if (desktop.includes("Buy me a coffee") === false) {
-  desktop.push("Buy me a coffee");
-}
 
 export const taskApps = icons.filter((x) => taskbar.includes(x.name));
 
