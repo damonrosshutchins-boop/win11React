@@ -89,8 +89,8 @@ function isValidHost(host) {
   return true;
 }
 
-// Ports other than 443 are only allowed on /ws/ paths for the Photon game
-// servers (for example Smash Karts connects to ns.photonengine.io:19093).
+// Ports other than 443 are only allowed on /ws/ paths for Photon game servers
+// (for example ns.photonengine.io:19093).
 const PHOTON_WS_PORTS = new Set(["19093", "9093", "4530", "4531", "4532", "4533"]);
 
 function isPhotonHost(name) {

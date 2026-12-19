@@ -28,9 +28,10 @@ const STORE_URL_FIXES = {
 };
 
 // Games that cannot run through the in-app proxy player stay on the Cloudflare
-// Worker relay: Smash Karts stays on its loading screen for minutes through the
-// Wisp tunnel. Keyed by host + path, without the scheme or a trailing slash.
-const RELAY_GAME_KEYS = new Set(["smashkarts.io"]);
+// Worker relay. No Store game needs the relay now that Smash Karts and its
+// Photon WebSocket run through the proxy player. Keyed by host + path, without
+// the scheme or a trailing slash.
+const RELAY_GAME_KEYS = new Set();
 
 const urlKey = (url) => {
   try {

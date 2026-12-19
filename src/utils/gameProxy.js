@@ -1,7 +1,8 @@
 // Store games keep their original site address and open through the in-app
 // proxy player (public/search/player.html), which loads the game with the
-// Seuss Search Scramjet + Wisp proxy. A few games that cannot run through that
-// proxy stay on the Cloudflare Worker relay in cloudflare/game-relay.
+// Seuss Search Scramjet + Wisp proxy. A game that cannot run through that proxy
+// can stay on the Cloudflare Worker relay in cloudflare/game-relay; no Store
+// game needs it at present.
 export const GAME_RELAY_ORIGIN =
   "https://win11-game-relay.damonrosshutchins.workers.dev";
 

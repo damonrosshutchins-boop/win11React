@@ -18,3 +18,18 @@ export function routeTarget(remote) {
     return remote;
   }
 }
+
+// Wisp relays commonly allow only web ports (80, 443, 8080, 8443) and close
+// other TCP streams. Smash Karts talks to Photon Realtime on wss ports 19093
+// and 9093, which FreeWisp refuses. Photon also serves the same WebSocket
+// endpoints on port 443, so connect Photon hosts there instead.
+const PHOTON_HOST = /(?:^|\.)(?:photonengine\.io|exitgames\.com|photonindustries\.io)$/i;
+const PHOTON_PORTS = new Set(["9093", "19093", "4530", "4531", "4532", "4533"]);
+export function socketTarget(url) {
+  let parsed;
+  try { parsed = new URL(typeof url === "string" ? url : url.href); } catch { return url; }
+  if (parsed.protocol !== "wss:" || !PHOTON_PORTS.has(parsed.port)) return url;
+  if (!PHOTON_HOST.test(parsed.hostname)) return url;
+  parsed.port = "443";
+  return typeof url === "string" ? parsed.href : parsed;
+}

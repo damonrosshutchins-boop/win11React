@@ -15,7 +15,7 @@
 // the connection as a proxy. A site that challenges will still challenge, and
 // the person browsing has to solve that challenge; this does not forge clearance
 // cookies or solve them.
-import { routeTarget } from "./proxy-routing.js?v=1";
+import { routeTarget, socketTarget } from "./proxy-routing.js?v=2";
 const DROP = new Set([
   "via", "forwarded", "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto",
   "x-real-ip", "proxy-connection", "x-proxy-id", "x-scramjet"
@@ -117,7 +117,7 @@ export function browserLikeTransport(Base) {
       return super.request(target, method, body, requestHeaders(headers, target, method), signal);
     }
     connect(url, protocols, headers, onopen, onmessage, onclose, onerror) {
-      return super.connect(url, protocols, socketHeaders(headers), onopen, onmessage, onclose, onerror);
+      return super.connect(socketTarget(url), protocols, socketHeaders(headers), onopen, onmessage, onclose, onerror);
     }
   };
 }
