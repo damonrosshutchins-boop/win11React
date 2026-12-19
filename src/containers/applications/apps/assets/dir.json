@@ -123,44 +123,10 @@
     "SSLErrorAssistant": {}
   },
   "Users": {
-    "Default": {},
-    "Public": {},
-    "Blue": {
-      "AppData": {},
-      "config.cfg": {},
-      "Contacts": {},
-      "Cookies": {},
-      "Desktop": {},
-      "Documents": {},
-      "Downloads": {},
-      "Favorites": {},
-      "geckodriver.log": {},
-      "get-pip.py": {},
-      "IntelGraphicsProfiles": {},
-      "javac": {},
-      "joke.txt": {
-        "content": "I have a joke on recursion but I have a joke on ..."
-      },
-      "Links": {},
-      "LocalSettings": {},
-      "MicrosoftEdgeBackups": {},
-      "Music": {},
-      "MyDocuments": {},
-      "NetHood": {},
-      "OneDrive": {},
-      "Postman": {},
-      "PrintHood": {},
-      "Recent": {},
-      "SavedGames": {},
-      "Searches": {},
-      "StartMenu": {},
-      "supersecret.txt": {
-        "content": "github: github.com/blueedgetechno\nwebsite: blueedge.me"
-      },
-      "Templates": {},
-      "VirtualBoxVMs": {},
-      "vmlogs": {}
-    }
+    "Default": {
+      "Desktop": {}
+    },
+    "Public": {}
   },
   "Windows": {
     "addins": {},
