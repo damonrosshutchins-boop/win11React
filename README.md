@@ -49,18 +49,29 @@ not through Seuss Search and not directly at the game host.
 `src/utils/storeFixes.js` applies that to the fetched Store catalog, the
 bundled extra games and games installed from the Store. The `gameRelay`
 marker keeps the relay URL in the saved installed copy; Store apps that are
-not games stay direct. The Worker rewrites game pages and CSS, injects a small
-runtime shim for dynamic requests and WebSockets, strips framing headers and
-relays `/ws/` WebSocket connections. Dead Store game links are pointed at
-working mirrors in `src/utils/storeFixes.js`. Deploy it with `npx wrangler deploy` from
+not games stay direct. The Worker rewrites game pages, CSS, HTML fragments and
+`esm.sh` module imports, injects a small runtime shim for dynamic requests,
+CSS, fonts, media and WebSockets, adds an import map for `esm.sh`, strips
+framing headers and relays `/ws/` WebSocket connections (ports other than 443
+are allowed only on WebSocket paths, for game servers such as Smash Karts'
+Photon server). Every relayed HTML document gets a Content Security Policy
+that allows only the Worker origin plus `data:` and `blob:` URLs, so any ad,
+font or tracker URL that still escapes rewriting is blocked by the browser
+instead of loading directly. The policy also blocks third-party frames and
+cross-site form posts, which stops ad frames and tracker forms. Worker hostnames that games send to Poki
+(`devs-api.poki.com` game info) or the InMobi consent manager (`cmp.inmobi.com`)
+are mapped back to the game's own host so those games start normally. HTML
+fragments such as game template files are rewritten but get no shim or import
+map. Dead Store game links are pointed at working mirrors in
+`src/utils/storeFixes.js`. Deploy it with `npx wrangler deploy` from
 `cloudflare/game-relay/` (source: `cloudflare/game-relay/worker.mjs`). Cookies
 set by relayed games are scoped to `/g/<host>/`. Game service workers are
 allowed only inside the game's `/g/<host>/` path, because the Worker strips
 `Service-Worker-Allowed`; CRACK uses one to stream its split game files.
 Games installed before this change keep their old direct URL until
-reinstalled. Some games still load a few third-party ad, font or tracker URLs
-directly, and the upstream X Trench Run embed is broken at the source so it
-still fails to start.
+reinstalled. Games with a domain lock in their code, such as the X Trench Run
+embed on Miniplay, still fail through the relay because they only run on their
+own host.
 
 ![Home](./public/img/home.jpg)
 
