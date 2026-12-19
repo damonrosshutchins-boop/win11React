@@ -6,14 +6,14 @@
 // DualTransport, so a stale HTTP-cached module would break the page after this
 // release. Keep these query versions in step with the search-client import in
 // seuss-search.html.
-import { browserLikeTransport } from "./proxy-headers.js?v=3";
+import { browserLikeTransport } from "./proxy-headers.js?v=5";
 import { politeTransport } from "./proxy-politeness.js?v=3";
 import { DualTransport, classifyTransportError, transportErrorHelp } from "./proxy-fallback.js?v=5";
 const base = new URL("./", import.meta.url).pathname;
 const asset = path => base + path;
 // Keep in sync with package.json and sw.js. Versioned runtime URLs make a
 // returning visitor fetch the matching Scramjet build instead of a cached one.
-const RUNTIME_VERSION = "2.1.0";
+const RUNTIME_VERSION = "2.1.1";
 const runtime = path => asset(path) + "?v=" + RUNTIME_VERSION;
 // A freshly updated worker has no frame routes until this page reloads. Bind
 // the page to the worker build it is actually running, once per version.
@@ -645,10 +645,18 @@ function waitForFrame(iframe, previous, ms) {
     inspect();
   });
 }
+// raw.githack (rawgit.hack) shows an external content notice when a navigation
+// arrives as a top-level document. Our player loads games in an iframe, so mark
+// navigations to that host as iframe requests; Scramjet then sends the
+// Sec-Fetch-Dest: iframe header the real frame request would send.
+const FRAME_SITE_HOSTS = /(^|\.)githack\.com$/i;
+function navigationOptions(target) {
+  return FRAME_SITE_HOSTS.test(target.hostname) ? { isIframe: "1" } : undefined;
+}
 async function navigate(handle, iframe, target) {
   const previous = { doc: iframe.contentDocument, url: documentUrl(iframe) };
   const waiting = waitForFrame(iframe, previous, PAGE_WAIT_MS);
-  handle.go(target.href);
+  handle.go(target.href, navigationOptions(target));
   return waiting;
 }
 // The routing table lives in the service worker, which the browser stops after

@@ -44,8 +44,7 @@
 </div>
 <div id="wrap">
   <!-- No sandbox: the proxied game is served from this origin, so a sandbox is
-       not an isolation boundary, and sandboxed frames lose navigator.serviceWorker
-       (CRACK needs a service worker to stream its game files). -->
+       not an isolation boundary. -->
   <iframe id="frame" title="Game viewport"
     allow="clipboard-write; autoplay; fullscreen; gamepad; encrypted-media; camera; microphone"
     allowfullscreen referrerpolicy="no-referrer"></iframe>
@@ -58,7 +57,7 @@
   </div>
 </div>
 <script type="module">
-import { browse, frameDestination, explainFailure, isTransientFailure } from "./search-client.js?v=31";
+import { browse, frameDestination, explainFailure, isTransientFailure } from "./search-client.js?v=32";
 
 const frame = document.getElementById("frame");
 const siteEl = document.getElementById("site");

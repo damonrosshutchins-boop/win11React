@@ -5,7 +5,7 @@
   const root = new URL("./", self.location.href);
   // Keep in sync with package.json and the page clients. Changing this import
   // makes the browser install a worker that matches the new Scramjet runtime.
-  const RUNTIME_VERSION = "2.1.0";
+  const RUNTIME_VERSION = "2.1.1";
   const controllerUrl = new URL("controller/controller.sw.js?v=" + RUNTIME_VERSION, root).href;
   let controllerLoaded = false;
   let loadFailure = null;
@@ -38,19 +38,25 @@
   // so the target is recovered from that and matched against ad networks only:
   // site and media hosts are never on this list.
   const AD_HOSTS = /^(?:[a-z0-9-]+\.)*(?:adsterra\.com|popads\.net|propellerads\.com|onclickads\.net|google-analytics\.com|googletagmanager\.com|doubleclick\.net|googlesyndication\.com|googleadservices\.com|googletagservices\.com|adservice\.google\.[a-z.]+|adnxs\.com|amazon-adsystem\.com|criteo\.(?:com|net)|taboola\.com|outbrain\.com|pubmatic\.com|rubiconproject\.com|openx\.net|moatads\.com|adsrvr\.org|casalemedia\.com|sharethrough\.com|teads\.tv|smartadserver\.com|yieldmo\.com|mgid\.com|zedo\.com|advertising\.com|adroll\.com|quantserve\.com|bluekai\.com|demdex\.net|everesttech\.net|bidswitch\.net|33across\.com|gumgum\.com|smaato\.net|inmobi\.com|applovin\.com|unityads\.unity3d\.com|vungle\.com|chartboost\.com|ironsrc\.com|adcolony\.com|fyber\.com|tapjoy\.com|scorecardresearch\.com|sitescout\.com|turn\.com|adinplay\.com|atmtd\.com|bids\.ws|opti-digital\.com|id5-sync\.com)$/;
-  // The routing prefix encodes the destination in one path segment, so both the
-  // ad check and the base rewrite recover it the same way, from one place.
-  function encodedTarget(url) {
-    let path;
-    try { path = new URL(url).pathname; } catch { return null; }
-    for (const segment of path.split("/")) {
+  // The routing prefix encodes the destination in one path segment. The ad
+  // check, the base rewrite and the synthetic routes below recover it here.
+  function routeInfo(url) {
+    let parsed;
+    try { parsed = new URL(url); } catch { return null; }
+    const segments = parsed.pathname.split("/");
+    for (let i = 0; i < segments.length; i++) {
+      const segment = segments[i];
       if (!segment || segment.length < 8) continue;
       let decoded;
       try { decoded = decodeURIComponent(segment); } catch { continue; }
       if (!/^https?:\/\//i.test(decoded)) continue;
-      try { return new URL(decoded); } catch { return null; }
+      try { return { target: new URL(decoded), origin: parsed.origin, segments, at: i }; } catch { return null; }
     }
     return null;
+  }
+  function encodedTarget(url) {
+    const info = routeInfo(url);
+    return info ? info.target : null;
   }
   function blockedHost(request) {
     const target = encodedTarget(request.url);
@@ -85,21 +91,186 @@
       return tag.replace(match[0], match[1] + '"' + directory + '"');
     });
   }
+  // CRACK starts its own service worker to stitch the split build files. Scramjet
+  // hides navigator.serviceWorker in proxied pages, and the game's worker cannot
+  // register on the proxy origin for its own scope. The proxy worker stitches the
+  // same split files below, so skip the game's service-worker loader step.
+  const CRACK_HOST = "crack.zaddy.space";
+  function patchCrackPage(html, page) {
+    if (page.hostname.toLowerCase() !== CRACK_HOST) return html;
+    if (page.pathname !== "/" && page.pathname !== "/index.html") return html;
+    const patched = html.replace(/\.then\(\s*startSplitBuild\s*\)/, "");
+    if (patched === html) console.warn("[Seuss proxy] CRACK loader hook not found; split files may not load");
+    return patched;
+  }
   // Read the routed document through a clone so an untouched page keeps its
-  // original body; only a page whose base actually moved is rebuilt.
+  // original body; only a page whose base or loader hook actually moved is rebuilt.
   async function rewriteBase(event, response) {
     if (!response || !response.body ||
       !/text\/html/i.test(response.headers.get("content-type") || "")) return response;
     const page = encodedTarget(event.request.url);
     if (!page) return response;
     const html = await response.clone().text();
-    const patched = resolveBase(stripIntegrity(html), page);
+    const patched = patchCrackPage(resolveBase(stripIntegrity(html), page), page);
     if (patched === html) return response;
     const headers = new Headers(response.headers);
     // The body was decoded to text, so the encoded length no longer applies.
     headers.delete("content-length");
     headers.delete("content-encoding");
     return new Response(patched, { status: response.status, statusText: response.statusText, headers });
+  }
+  // Build the same kind of routed address for another URL on the same frame route.
+  function routedUrlFor(requestUrl, targetUrl) {
+    const info = routeInfo(requestUrl);
+    if (!info) return null;
+    return info.origin + info.segments.slice(0, info.at).join("/") + "/" + encodeURIComponent(targetUrl);
+  }
+  // CRACK serves its large Unity build files only as 20 MB parts. The proxy
+  // worker stitches those parts here for the game.
+  const CRACK_MANIFEST_URL = "https://crack.zaddy.space/parts-manifest.js";
+  const CRACK_PART_BYTES = 20000000;
+  let crackManifest = null;
+  let crackManifestLoad = null;
+  async function loadCrackManifest(event) {
+    if (crackManifest) return crackManifest;
+    if (crackManifestLoad) return crackManifestLoad;
+    const manifestUrl = routedUrlFor(event.request.url, CRACK_MANIFEST_URL);
+    if (!manifestUrl) return null;
+    crackManifestLoad = (async () => {
+      const response = await self.$scramjetController.route({
+        request: new Request(manifestUrl, { method: "GET" }),
+        clientId: event.clientId || undefined
+      });
+      if (!response || !response.ok) throw new Error("parts manifest HTTP " + (response && response.status));
+      const source = await response.text();
+      const json = source.replace(/^\s*self\.CRACK_PARTS\s*=\s*/, "").replace(/;\s*$/, "");
+      crackManifest = JSON.parse(json);
+      return crackManifest;
+    })().finally(() => { crackManifestLoad = null; });
+    return crackManifestLoad;
+  }
+  function byteRange(header, size) {
+    if (!header) return { start: 0, end: size - 1, partial: false };
+    const match = /^bytes=(\d*)-(\d*)$/i.exec(String(header).trim());
+    if (!match || (!match[1] && !match[2])) return null;
+    const start = match[1] ? Number(match[1]) : Math.max(0, size - Number(match[2]));
+    const end = match[1] && match[2] ? Math.min(size - 1, Number(match[2])) : size - 1;
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start > end || start >= size) return null;
+    return { start, end, partial: true };
+  }
+  async function openCrackPart(event, partPath) {
+    const partUrl = "https://" + CRACK_HOST + "/" + partPath;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const routed = routedUrlFor(event.request.url, partUrl);
+        if (!routed) throw new Error("No frame route for " + partUrl);
+        const response = await self.$scramjetController.route({
+          request: new Request(routed, { method: "GET", headers: { accept: "*/*" } }),
+          clientId: event.clientId || undefined
+        });
+        if (!response || !response.ok) throw new Error("Missing game part (HTTP " + (response && response.status) + "): " + partUrl);
+        return response.body.getReader();
+      } catch (error) {
+        if (attempt >= 1) throw error;
+        await new Promise((resolve) => setTimeout(resolve, 300));
+      }
+    }
+  }
+  async function serveCrackSplitFile(event, target) {
+    const request = event.request;
+    if (request.method !== "GET" && request.method !== "HEAD") return proxyResponse(event);
+    let manifest;
+    try {
+      manifest = await loadCrackManifest(event);
+    } catch (error) {
+      console.warn("[Seuss proxy] CRACK manifest skipped:", error);
+      return proxyResponse(event);
+    }
+    if (!manifest) return proxyResponse(event);
+    let key;
+    try { key = decodeURIComponent(target.pathname).replace(/^\/+/, ""); } catch { return proxyResponse(event); }
+    if (!Object.prototype.hasOwnProperty.call(manifest, key)) return proxyResponse(event);
+    const entry = manifest[key];
+    const size = Number(entry && entry.size) || 0;
+    const parts = Array.isArray(entry && entry.parts) ? entry.parts : [];
+    if (!size || !parts.length) return proxyResponse(event);
+    const range = byteRange(request.headers.get("range"), size);
+    if (!range) return new Response(null, { status: 416, headers: {
+      "content-range": "bytes */" + size, "accept-ranges": "bytes"
+    } });
+    const { start, end, partial } = range;
+    const headers = new Headers({
+      "content-type": entry.type || "application/octet-stream",
+      "content-length": String(end - start + 1),
+      "accept-ranges": "bytes"
+    });
+    if (entry.sha256) headers.set("etag", '"' + entry.sha256 + '"');
+    if (partial) headers.set("content-range", "bytes " + start + "-" + end + "/" + size);
+    const status = partial ? 206 : 200;
+    if (request.method === "HEAD") return new Response(null, { status, headers });
+
+    let index = Math.floor(start / CRACK_PART_BYTES);
+    const last = Math.floor(end / CRACK_PART_BYTES);
+    let reader = null;
+    let partStart = 0;
+    let partSize = 0;
+    let seen = 0;
+    let closed = false;
+    const stop = () => {
+      if (reader) {
+        try { reader.cancel(); } catch { /* already closed */ }
+        reader = null;
+      }
+    };
+    const body = new ReadableStream({
+      async pull(controller) {
+        try {
+          while (!closed) {
+            if (!reader) {
+              if (index > last) {
+                closed = true;
+                controller.close();
+                return;
+              }
+              partStart = index * CRACK_PART_BYTES;
+              partSize = Math.min(CRACK_PART_BYTES, size - partStart);
+              seen = 0;
+              reader = await openCrackPart(event, parts[index]);
+            }
+            const { done, value } = await reader.read();
+            if (done) {
+              if (seen !== partSize) throw new Error("Incorrect game part size: " + parts[index]);
+              reader = null;
+              index++;
+              continue;
+            }
+            const at = partStart + seen;
+            seen += value.byteLength;
+            const from = Math.max(0, start - at);
+            const to = Math.min(value.byteLength, end - at + 1);
+            if (to > from) {
+              controller.enqueue(value.subarray(from, to));
+              if (at + to > end) {
+                closed = true;
+                stop();
+                controller.close();
+              }
+              return;
+            }
+          }
+        } catch (error) {
+          closed = true;
+          stop();
+          console.error("[Seuss proxy] CRACK part failed:", error);
+          controller.error(error);
+        }
+      },
+      cancel() {
+        closed = true;
+        stop();
+      }
+    });
+    return new Response(body, { status, headers });
   }
   async function proxyResponse(event) {
     let response = await self.$scramjetController.route(event);
@@ -131,6 +302,12 @@
         return;
       }
       if (self.$scramjetController.shouldRoute(event)) {
+        const target = encodedTarget(event.request.url);
+        if (target && target.hostname.toLowerCase() === CRACK_HOST &&
+            /^\/(?:Build|StreamingAssets)\//.test(target.pathname)) {
+          event.respondWith(serveCrackSplitFile(event, target));
+          return;
+        }
         event.respondWith(proxyResponse(event));
       }
     } catch (error) {

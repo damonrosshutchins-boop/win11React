@@ -58,16 +58,22 @@ installed copies, and turns games that were saved with
 `https://win11-game-relay.damonrosshutchins.workers.dev/g/...` URLs back into
 their own site URLs. Store apps that are not games stay direct iframes. Dead
 Store game links are pointed at working mirrors in
-`src/utils/storeFixes.js`. Three games stay on the Cloudflare Worker relay in
+`src/utils/storeFixes.js`. One game stays on the Cloudflare Worker relay in
 `cloudflare/game-relay/` (deployed at
 `win11-game-relay.damonrosshutchins.workers.dev`, routes under
-`/g/<host>/<path>`) because they do not run through the in-app proxy: CRACK
-needs its own service worker (Scramjet hides `navigator.serviceWorker`),
-raw.githack answers the relay's egress with an abuse notice for Eggs for Bart,
-and Smash Karts stays on its loading screen for minutes through the Wisp
-tunnel. `RELAY_GAME_KEYS` in `src/utils/storeFixes.js` lists those games. Games
-with a domain lock in their code, such as the X Trench Run embed on Miniplay,
-still fail through a proxy because they only run on their own host.
+`/g/<host>/<path>`) because it does not run through the in-app proxy: Smash
+Karts stays on its loading screen for minutes through the Wisp tunnel.
+`RELAY_GAME_KEYS` in `src/utils/storeFixes.js` lists that game. CRACK runs
+through the player: the search service worker stitches its split game files
+from the parts the proxy fetches, since Scramjet hides
+`navigator.serviceWorker` inside proxied pages and the game's own worker cannot
+register there. Games on raw.githack are opened with iframe navigation headers,
+so raw.githack serves the game page instead of its external content notice.
+Eggs for Bart sets its asset base to jsDelivr, whose 50 MB package limit
+refuses some files from that repository; the proxy transport loads those
+jsDelivr paths from the same raw.githack repository instead.
+Games with a domain lock in their code, such as the X Trench Run embed on
+Miniplay, still fail through a proxy because they only run on their own host.
 
 ![Home](./public/img/home.jpg)
 

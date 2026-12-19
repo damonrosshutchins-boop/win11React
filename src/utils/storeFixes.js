@@ -28,16 +28,9 @@ const STORE_URL_FIXES = {
 };
 
 // Games that cannot run through the in-app proxy player stay on the Cloudflare
-// Worker relay: CRACK needs its own service worker (Scramjet hides
-// navigator.serviceWorker), raw.githack answers the relay's egress with an
-// abuse notice for Eggs for Bart, and Smash Karts stays on its loading screen
-// for minutes through the Wisp tunnel. Keyed by host + path, without the
-// scheme or a trailing slash.
-const RELAY_GAME_KEYS = new Set([
-  "crack.zaddy.space",
-  "raw.githack.com/vanta-git/egg-fior-bart/main/index.html",
-  "smashkarts.io",
-]);
+// Worker relay: Smash Karts stays on its loading screen for minutes through the
+// Wisp tunnel. Keyed by host + path, without the scheme or a trailing slash.
+const RELAY_GAME_KEYS = new Set(["smashkarts.io"]);
 
 const urlKey = (url) => {
   try {
