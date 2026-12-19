@@ -7,6 +7,11 @@ import storedata from "./assets/store.json";
 import storeextra from "./assets/store-extra.json";
 import { installApp } from "../../../actions";
 import {
+  ensureSearchWorker,
+  needsCrossOriginIsolation,
+  prepareIsolationReload,
+} from "../../../utils/crossOriginIsolation.js";
+import {
   fixInstalledApps,
   fixStoreApp,
   learnStoreGames,
@@ -368,7 +373,21 @@ const DetailPage = ({ app }) => {
   };
 
   const refresh = () => window.location.reload();
-  const openApp = () => {
+  const openApp = async () => {
+    if (
+      needsCrossOriginIsolation(app.data && app.data.url) &&
+      !window.crossOriginIsolated
+    ) {
+      const reloading = await prepareIsolationReload({
+        kind: "app",
+        name: app.name,
+        url: app.data.url,
+      });
+      if (reloading) return;
+    }
+    if (needsCrossOriginIsolation(app.data && app.data.url)) {
+      await ensureSearchWorker();
+    }
     dispatch({ type: apps[app.icon].action, payload: "full" });
   };
 

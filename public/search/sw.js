@@ -281,31 +281,33 @@
       target.hostname.toLowerCase() === ISOLATED_HOST &&
       ISOLATED_PATH.test(target.pathname);
   }
-  function playerTarget(url) {
-    try {
-      const page = new URL(url);
-      if (page.origin !== self.location.origin) return null;
-      if (page.pathname !== new URL("player.html", root).pathname) return null;
-      const raw = page.searchParams.get("url");
-      return raw ? new URL(raw) : null;
-    } catch {
-      return null;
-    }
-  }
-  // Blender Web needs cross-origin isolation for SharedArrayBuffer worker
-  // threads. Only add these headers for its player page; other proxied sites
-  // keep the normal response headers. The isolated page embeds the proxied
-  // site in an iframe with the cross-origin-isolated permission.
+  // Every search page and proxied document is served cross-origin isolated.
+  // The desktop app that embeds these frames is isolated too, so Blender Web
+  // gets SharedArrayBuffer worker threads inside its ordinary Browser or Store
+  // window. COEP is credentialless so proxied sites keep loading their normal
+  // cross-origin images and scripts.
   function withIsolation(response) {
     if (!response) return response;
     const headers = new Headers(response.headers);
     headers.set("Cross-Origin-Opener-Policy", "same-origin");
-    headers.set("Cross-Origin-Embedder-Policy", "require-corp");
+    headers.set("Cross-Origin-Embedder-Policy", "credentialless");
     return new Response(response.body, {
       status: response.status,
       statusText: response.statusText,
       headers
     });
+  }
+  function isLocalSearchPage(url) {
+    try {
+      const page = new URL(url);
+      if (page.origin !== self.location.origin) return false;
+      return page.pathname === root.pathname ||
+        page.pathname === root.pathname + "index.html" ||
+        page.pathname === root.pathname + "games.html" ||
+        page.pathname === root.pathname + "player.html";
+    } catch {
+      return false;
+    }
   }
   async function proxyResponse(event) {
     let response = await self.$scramjetController.route(event);
@@ -314,7 +316,9 @@
     } catch (error) {
       console.warn("[Seuss proxy] Base resolution skipped:", error);
     }
-    if (needsIsolation(encodedTarget(event.request.url))) response = withIsolation(response);
+    if (event.request.mode === "navigate" || needsIsolation(encodedTarget(event.request.url))) {
+      response = withIsolation(response);
+    }
     return response;
   }
   self.addEventListener("fetch", (event) => {
@@ -337,12 +341,12 @@
         event.respondWith(new Response(null, { status: 204, statusText: "Blocked ad host" }));
         return;
       }
-      if (event.request.mode === "navigate" && needsIsolation(playerTarget(event.request.url))) {
+      if (event.request.mode === "navigate" && isLocalSearchPage(event.request.url)) {
         event.respondWith(
           fetch(event.request)
             .then(response => response.ok ? withIsolation(response) : response)
             .catch(error => {
-              console.warn("[Seuss proxy] Player page fetch failed:", error);
+              console.warn("[Seuss proxy] Search page fetch failed:", error);
               return Response.error();
             })
         );

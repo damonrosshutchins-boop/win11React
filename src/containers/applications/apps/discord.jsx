@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useSelector } from "react-redux";
 import { Icon, ToolBar, LazyComponent } from "../../../utils/general";
 
@@ -7,6 +7,7 @@ import WidgetBot from "@widgetbot/react-embed";
 export const DScord = () => {
   const wnapp = useSelector((state) => state.apps.discord);
   const [url, setUrl] = useState(null);
+  const widgetHost = useRef(null);
   const servers = [
     {
       src: "arrtective.png",
@@ -34,6 +35,24 @@ export const DScord = () => {
       // setUrl("https://emerald.widgetbot.io/channels/299881420891881473/450428756855750666/?api=e2f9b64f-5292-43f5-a0d8-26fa43447eeb")
     }
   });
+
+  // The desktop uses credentialless COEP; the WidgetBot iframe is cross-origin,
+  // so mark it credentialless before its address loads.
+  useEffect(() => {
+    const host = widgetHost.current;
+    if (!host) return undefined;
+    const mark = () => {
+      host.querySelectorAll("iframe").forEach((frame) => {
+        if (!frame.hasAttribute("credentialless")) {
+          frame.setAttribute("credentialless", "");
+        }
+      });
+    };
+    mark();
+    const observer = new MutationObserver(mark);
+    observer.observe(host, { childList: true, subtree: true, attributes: true, attributeFilter: ["src"] });
+    return () => observer.disconnect();
+  }, []);
 
   return (
     <div
@@ -98,7 +117,7 @@ export const DScord = () => {
               </a>
             </div>
           </div>
-          <div className="flex-grow overflow-hidden">
+          <div className="flex-grow overflow-hidden" ref={widgetHost}>
             <LazyComponent show={!wnapp.hide}>
               <WidgetBot className="w-full h-full" shard={url || ""} />
             </LazyComponent>

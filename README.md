@@ -65,13 +65,16 @@ Store game links are pointed at working mirrors in
 the relay option for future games. Smash Karts runs through the player: its
 Photon Realtime WebSocket asks for port 19093, which Wisp relays refuse, so
 `public/search/proxy-routing.js` sends Photon hosts to the same WebSocket
-endpoint on port 443. Blender Web runs through the player in its own browser
-window: it needs cross-origin isolation for its WebGPU worker threads, so the
-search service worker adds COOP/COEP headers for that page and the player
-reloads once to pick them up. A frame inside the desktop app cannot be
-cross-origin isolated, so the Store app opens the player as a new top-level
-window. CRACK runs through the player: the search service worker
-stitches its split game files from the parts the proxy fetches, since Scramjet
+endpoint on port 443. Blender Web runs through the player inside its normal
+Store window and is also a quick link on the main Seuss Search page. It needs
+cross-origin isolation for its WebGPU worker threads, so the root service
+worker (`src/sw.js`) adds COOP and credentialless COEP headers to desktop
+navigations, and the search service worker adds them to its pages and proxied
+documents. A first visit reloads the same tab once after the root worker takes
+control; the Store and Browser windows then load Blender without a new tab. A
+standalone player page still reloads once to pick up the headers. CRACK runs
+through the player: the search service worker stitches its split game files
+from the parts the proxy fetches, since Scramjet
 hides `navigator.serviceWorker` inside proxied pages and the game's own worker
 cannot register there. Games on raw.githack are opened with iframe navigation
 headers, so raw.githack serves the game page instead of its external content

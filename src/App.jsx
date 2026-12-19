@@ -17,6 +17,12 @@ import Taskbar from "./components/taskbar";
 import { Background, BootScreen, LockScreen } from "./containers/background";
 
 import { loadSettings } from "./actions";
+import {
+  ensureSearchWorker,
+  needsCrossOriginIsolation,
+  prepareIsolationReload,
+  takePendingIsolation,
+} from "./utils/crossOriginIsolation.js";
 import * as Applications from "./containers/applications";
 import * as Drafts from "./containers/applications/draft";
 
@@ -135,6 +141,56 @@ function App() {
       }, 5000);
     }
   });
+
+  // Resume the Browser URL or Store window that triggered an isolation reload.
+  useEffect(() => {
+    const pending = takePendingIsolation();
+    if (!pending || !window.crossOriginIsolated) return;
+    if (pending.kind === "site" && typeof pending.url === "string") {
+      dispatch({ type: "EDGELINK", payload: pending.url });
+      return;
+    }
+    if (pending.kind === "app") {
+      const entry = Object.values(apps).find(
+        (app) =>
+          app &&
+          app.pwa &&
+          app.action &&
+          (app.name === pending.name ||
+            (pending.url && app.data && app.data.url === pending.url))
+      );
+      if (entry) {
+        const openEntry = () => dispatch({ type: entry.action, payload: "full" });
+        if (needsCrossOriginIsolation(entry.data && entry.data.url)) {
+          ensureSearchWorker().finally(openEntry);
+        } else {
+          openEntry();
+        }
+      }
+    }
+  }, []);
+
+  // The Browser app's search page asks the desktop to reload with isolation
+  // headers when Blender is chosen before the root worker controls the tab.
+  useEffect(() => {
+    const onIsolationMessage = (event) => {
+      if (event.origin !== window.location.origin) return;
+      const data = event.data;
+      if (
+        !data ||
+        data.type !== "win11-prepare-isolation" ||
+        !needsCrossOriginIsolation(data.url)
+      )
+        return;
+      if (window.crossOriginIsolated) {
+        dispatch({ type: "EDGELINK", payload: data.url });
+        return;
+      }
+      prepareIsolationReload({ kind: "site", url: data.url });
+    };
+    window.addEventListener("message", onIsolationMessage);
+    return () => window.removeEventListener("message", onIsolationMessage);
+  }, []);
 
   return (
     <div className="App">

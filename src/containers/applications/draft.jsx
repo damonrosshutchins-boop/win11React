@@ -13,6 +13,15 @@ export const IFrame = (props) => {
   var proxied = wnapp.gameProxy === true;
   var allowGame = proxied || data.allowGamePermissions === true;
   var src = proxied ? gamePlayerUrl(data.url) : data.url;
+  // Under the app's credentialless COEP, a cross-origin Store app iframe must
+  // opt into a credentialless context to load. Same-origin pages and proxied
+  // players keep the normal context so Blender can inherit isolation.
+  var external = false;
+  try {
+    external = new URL(src, window.location.href).origin !== window.location.origin;
+  } catch (e) {
+    external = false;
+  }
 
   return wnapp.hide ? null : (
     <div
@@ -42,9 +51,10 @@ export const IFrame = (props) => {
           <div className="flex-grow overflow-hidden">
             <iframe
               src={src}
+              credentialless={external && !proxied ? "" : undefined}
               allow={
                 allowGame
-                  ? "camera; microphone; autoplay; fullscreen; gamepad; clipboard-write; encrypted-media; picture-in-picture"
+                  ? "camera; microphone; autoplay; fullscreen; gamepad; clipboard-write; encrypted-media; picture-in-picture; cross-origin-isolated"
                   : "camera;microphone"
               }
               allowFullScreen={allowGame}

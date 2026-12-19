@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useSelector, useDispatch } from "react-redux";
 import { ToolBar } from "../../../utils/general";
+import { prepareSearchFrame } from "../../../utils/crossOriginIsolation.js";
 
 // The Browser app is the bundled Seuss Search v3 page (public/search). It is a
 // search-driven browser: queries start at DuckDuckGo (then Bing and Mojeek) and
@@ -16,9 +17,23 @@ export const EdgeMenu = () => {
   // mounted while the window is minimized so the current page is not lost.
   const [opened, setOpened] = useState(!wnapp.hide);
   const [src, setSrc] = useState(SEARCH_PAGE);
+  const [workerReady, setWorkerReady] = useState(false);
 
   useEffect(() => {
     if (!wnapp.hide) setOpened(true);
+  }, [wnapp.hide]);
+
+  // Make sure an older search worker cannot block the Browser frame; a fresh
+  // profile renders at once and lets the root worker serve the first page.
+  useEffect(() => {
+    if (wnapp.hide) return undefined;
+    let live = true;
+    prepareSearchFrame().finally(() => {
+      if (live) setWorkerReady(true);
+    });
+    return () => {
+      live = false;
+    };
   }, [wnapp.hide]);
 
   // "Search online" in the Start menu and `start <url|query>` in Terminal send
@@ -55,12 +70,12 @@ export const EdgeMenu = () => {
       <div className="windowScreen flex flex-col" data-dock="true">
         <div className="restWindow flex-grow flex flex-col">
           <div className="flex-grow overflow-hidden">
-            {opened ? (
+            {opened && workerReady ? (
               <iframe
                 id="seussSearch"
                 title="Seuss Search"
                 src={src}
-                allow="autoplay; fullscreen; clipboard-write; encrypted-media; picture-in-picture; gamepad"
+                allow="autoplay; fullscreen; clipboard-write; encrypted-media; picture-in-picture; gamepad; cross-origin-isolated"
                 allowFullScreen
                 className="w-full h-full"
                 frameBorder="0"

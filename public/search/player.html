@@ -225,8 +225,9 @@ retryBtn.addEventListener("click", () => {
 
 // Blender Web needs SharedArrayBuffer for its WebGPU worker threads. A service
 // worker can add the COOP/COEP headers that enable it, but only after the worker
-// controls this page. Reload once to pick up those headers; nested frames cannot
-// be cross-origin isolated, so only do this for a top-level player page.
+// controls this page. Reload once to pick up those headers when this player is
+// opened as a top-level page. Inside the isolated desktop app the player frame
+// already inherits isolation and skips this step.
 function workerSupportsIsolation(waitMs) {
   return new Promise((resolve) => {
     if (!navigator.serviceWorker.controller) return resolve(false);
@@ -287,13 +288,13 @@ async function start() {
   if (isolation === "embedded") {
     paintSite(target.href);
     retryBtn.hidden = true;
-    showError("Blender Web must open in its own window to use browser worker threads. Close this window and open the app again.");
+    showError("Blender Web needs browser worker threads. Reload the desktop and open Blender again.");
     return;
   }
   if (isolation === "failed") {
     paintSite(target.href);
     retryBtn.hidden = false;
-    showError("Blender Web needs browser worker threads, but the proxy could not enable them. Select Try again, or close this window and open the app again.");
+    showError("Blender Web needs browser worker threads, but the proxy could not enable them. Reload the page, or open Blender again.");
     return;
   }
   open();

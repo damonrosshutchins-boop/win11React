@@ -58,9 +58,10 @@ export const gameOriginalUrl = (url) => {
   return "https://" + host + path + parsed.search + parsed.hash;
 };
 
-// Blender Web needs cross-origin isolation for its WebGPU worker threads. A
-// frame inside the desktop app cannot get that isolation, so open it in its own
-// top-level window through the proxy player.
+// Blender Web needs cross-origin isolation for its WebGPU worker threads. The
+// desktop app isolates its own navigations and frames, so Blender opens in its
+// normal Store window through the proxy player without a new tab. This helper
+// marks the URL that needs that isolation for Store and Browser opens.
 export const gameNeedsOwnWindow = (url) => {
   if (typeof url !== "string") return false;
   try {

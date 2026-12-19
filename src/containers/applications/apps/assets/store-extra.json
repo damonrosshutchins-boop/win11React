@@ -116,7 +116,7 @@
     "data": {
       "type": "IFrame",
       "url": "https://developer.puter.com/labs/blender-web/",
-      "desc": "Blender compiled to WebAssembly with a WebGPU backend. The real Blender interface runs and renders inside your browser tab, with no install or plugins.\nUse a recent Chrome or Edge browser with hardware WebGPU support. Blender Web opens in its own window through the proxy player so it can use browser worker threads.",
+      "desc": "Blender compiled to WebAssembly with a WebGPU backend. The real Blender interface runs and renders inside your browser tab, with no install or plugins.\nUse a recent Chrome or Edge browser with hardware WebGPU support. Blender Web opens in its own desktop window through the proxy player so it can use browser worker threads.",
       "feat": "Blender compiled to WebAssembly\nWebGPU rendering\nFull interface in the browser"
     }
   },

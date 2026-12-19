@@ -7,13 +7,16 @@ const config = ({ mode }) => {
     plugins: [
       react(),
       VitePWA({
+        strategies: "injectManifest",
+        srcDir: "src",
+        filename: "sw.js",
         registerType: "autoUpdate",
-        workbox: {
+        injectManifest: {
           // public/search is the Seuss Search proxy page: it ships its own
           // runtime and service worker, so keep it out of the React precache
           // and never answer its navigations with the React app shell.
+          globPatterns: ["**/*.{js,css,html,webmanifest}"],
           globIgnores: ["search/**"],
-          navigateFallbackDenylist: [/\/search(?:\/|$|\?)/],
         },
       }),
     ],
@@ -23,6 +26,7 @@ const config = ({ mode }) => {
     },
     build: {
       outDir: "build",
+      // src/sw.js is bundled by vite-plugin-pwa, not as a page entry.
       rollupOptions: {
         output: {
           manualChunks: (id) => {
