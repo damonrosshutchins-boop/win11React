@@ -96,7 +96,13 @@ and Wisp relay as the other Store games and no Cloudflare Worker relay is used.
 The launcher list is generated into `public/search/games-catalog.js` by
 `scripts/update-games-catalog.mjs` (or `npm run games:catalog`). The generator
 keeps only entries that have a playable link, removes adult, NSFW, furry and
-femboy entries, and removes links hosted on Worker test domains. For DuckMath it
+femboy entries, removes links hosted on Worker test domains, and checks every
+remaining link live. Dead links are replaced with the current
+`gn-math.github.io/html/` game page when GN-Math has a matching game; otherwise
+they are removed (or the dead duplicate is dropped when a live entry for the
+same game already exists). GN-Math's slow `gn-math.dev/?id=` wrapper links and
+retired `gn-math.github.io/web-port/` links are rewritten to the direct GN-Math
+hosted game pages. For DuckMath it
 rewrites the retired `maddox05.github.io/basic-ruffle-player` base to DuckMath's
 current `classroomlesson.github.io/basic-ruffle-player` mirror (the relay cannot
 reach `db.duckmath.org`), points retired or slow links at their live pages
@@ -105,7 +111,7 @@ and Paper Minecraft), and skips `Sh3llSh0ck` because `eggshock.net` no longer
 serves a game. The generator also checks that the DuckMath README and
 `backup_classes.json` list the same games. Each entry records its source
 (`Ultimate Catalog` or `DuckMath`); cards show it and search includes it. It
-currently lists 904 games: 653 from the Ultimate Catalog and 251 from DuckMath.
+currently lists 803 games: 552 from the Ultimate Catalog and 251 from DuckMath.
 Source-only catalog entries without a playable build are not listed.
 
 ![Home](./public/img/home.jpg)
