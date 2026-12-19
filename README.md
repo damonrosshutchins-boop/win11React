@@ -117,6 +117,24 @@ serves a game. The generator also checks that the DuckMath README and
 currently lists 803 games: 552 from the Ultimate Catalog and 251 from DuckMath.
 Source-only catalog entries without a playable build are not listed.
 
+#### Spotify app (this fork)
+
+The built-in **Spotify** app embeds [SpotifyClone](https://github.com/shubhamsinghshubham777/SpotifyClone)
+by Shubham Singh. `public/spotify/` holds the static build from upstream commit
+`b4bbfa0` (`./gradlew wasmJsBrowserDistribution`). The bundled copy keeps the
+upstream UI but makes these changes so it works inside the app's subfolder and
+window:
+
+- Image URLs in `Assets.kt` and `SideBar.kt` are relative, not root-absolute.
+- `index.html` uses `<base href="./">` and omits the Vercel analytics script.
+- `spotify.webmanifest` uses a relative `start_url`.
+- `index.css` drops the upstream 800×700 minimum page size and hides page
+  overflow so the footer player fits smaller windows.
+
+The app opens the clone in an iframe inside the Spotify window and no longer
+calls the dead `dev.saavn.me` API. Upstream SpotifyClone is a UI demo and does
+not play audio.
+
 ![Home](./public/img/home.jpg)
 
 ## Translation

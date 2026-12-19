@@ -1,0 +1,14 @@
+* {
+    background-color: transparent;
+    color: white;
+    margin: 0;
+    user-select: none;
+}
+
+html, body {
+    background-color: black;
+    height: 100%;
+    min-height: 0;
+    min-width: 0;
+    overflow: hidden;
+}
