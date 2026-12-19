@@ -40,38 +40,34 @@ there are no game-library links and no arcade password gate. Start-menu
 not rename the outer win11React tab. The proxy runtime is built from Mercury
 Workshop packages under AGPL-3.0-only; see `public/search/THIRD-PARTY-NOTICES.txt`.
 
-#### Store game relay (this fork): [win11-game-relay.damonrosshutchins.workers.dev](https://win11-game-relay.damonrosshutchins.workers.dev/)
+#### Store game proxy (this fork)
 
-Store games open through the Cloudflare Worker in `cloudflare/game-relay/`,
-not through Seuss Search and not directly at the game host.
-`src/utils/gameProxy.js` turns a game URL into
-`https://win11-game-relay.damonrosshutchins.workers.dev/g/<host>/<path>`, and
-`src/utils/storeFixes.js` applies that to the fetched Store catalog, the
-bundled extra games and games installed from the Store. The `gameRelay`
-marker keeps the relay URL in the saved installed copy; Store apps that are
-not games stay direct. The Worker rewrites game pages, CSS, HTML fragments and
-`esm.sh` module imports, injects a small runtime shim for dynamic requests,
-CSS, fonts, media and WebSockets, adds an import map for `esm.sh`, strips
-framing headers and relays `/ws/` WebSocket connections (ports other than 443
-are allowed only on WebSocket paths, for game servers such as Smash Karts'
-Photon server). Every relayed HTML document gets a Content Security Policy
-that allows only the Worker origin plus `data:` and `blob:` URLs, so any ad,
-font or tracker URL that still escapes rewriting is blocked by the browser
-instead of loading directly. The policy also blocks third-party frames and
-cross-site form posts, which stops ad frames and tracker forms. Worker hostnames that games send to Poki
-(`devs-api.poki.com` game info) or the InMobi consent manager (`cmp.inmobi.com`)
-are mapped back to the game's own host so those games start normally. HTML
-fragments such as game template files are rewritten but get no shim or import
-map. Dead Store game links are pointed at working mirrors in
-`src/utils/storeFixes.js`. Deploy it with `npx wrangler deploy` from
-`cloudflare/game-relay/` (source: `cloudflare/game-relay/worker.mjs`). Cookies
-set by relayed games are scoped to `/g/<host>/`. Game service workers are
-allowed only inside the game's `/g/<host>/` path, because the Worker strips
-`Service-Worker-Allowed`; CRACK uses one to stream its split game files.
-Games installed before this change keep their old direct URL until
-reinstalled. Games with a domain lock in their code, such as the X Trench Run
-embed on Miniplay, still fail through the relay because they only run on their
-own host.
+Store games keep their original site address (for example
+`https://venge.io/`) and open through the in-app proxy player
+`public/search/player.html`. The player uses the same bundled Seuss Search
+proxy runtime as the Browser app (`public/search/`: Scramjet with the libcurl
+and Epoxy engines over a Wisp relay), so all game traffic is relayed instead
+of loaded directly, and ad and tracker hosts in the search service worker's
+block list are refused before the relay opens a connection. The player shows
+the game's own address in a slim bar above the game, not a relay host such as
+`workers.dev`. Its relay and engine follow the Browser app's Seuss Search
+settings. `src/utils/gameProxy.js` builds the player URL and decodes old relay
+URLs; `src/utils/storeFixes.js` marks Store games with `gameProxy`, keeps
+their original URL in the fetched Store catalog, the bundled extra games and
+installed copies, and turns games that were saved with
+`https://win11-game-relay.damonrosshutchins.workers.dev/g/...` URLs back into
+their own site URLs. Store apps that are not games stay direct iframes. Dead
+Store game links are pointed at working mirrors in
+`src/utils/storeFixes.js`. Three games stay on the Cloudflare Worker relay in
+`cloudflare/game-relay/` (deployed at
+`win11-game-relay.damonrosshutchins.workers.dev`, routes under
+`/g/<host>/<path>`) because they do not run through the in-app proxy: CRACK
+needs its own service worker (Scramjet hides `navigator.serviceWorker`),
+raw.githack answers the relay's egress with an abuse notice for Eggs for Bart,
+and Smash Karts stays on its loading screen for minutes through the Wisp
+tunnel. `RELAY_GAME_KEYS` in `src/utils/storeFixes.js` lists those games. Games
+with a domain lock in their code, such as the X Trench Run embed on Miniplay,
+still fail through a proxy because they only run on their own host.
 
 ![Home](./public/img/home.jpg)
 

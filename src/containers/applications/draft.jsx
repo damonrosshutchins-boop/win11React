@@ -1,11 +1,17 @@
 import React from "react";
 import { useSelector } from "react-redux";
 import { ToolBar } from "../../utils/general";
+import { gamePlayerUrl } from "../../utils/gameProxy.js";
 
 export const IFrame = (props) => {
   const wnapp = useSelector((state) => state.apps[props.icon]);
   if (!wnapp) return null;
   var data = wnapp.data;
+  // Store games keep their own site URL and open through the proxy player,
+  // which loads the original site with all traffic relayed. Other apps embed
+  // their URL directly.
+  var proxied = wnapp.gameProxy === true;
+  var src = proxied ? gamePlayerUrl(data.url) : data.url;
 
   return wnapp.hide ? null : (
     <div
@@ -34,8 +40,13 @@ export const IFrame = (props) => {
         <div className="restWindow flex-grow flex flex-col">
           <div className="flex-grow overflow-hidden">
             <iframe
-              src={data.url}
-              allow="camera;microphone"
+              src={src}
+              allow={
+                proxied
+                  ? "camera; microphone; autoplay; fullscreen; gamepad; clipboard-write; encrypted-media; picture-in-picture"
+                  : "camera;microphone"
+              }
+              allowFullScreen={proxied}
               className="w-full h-full"
               frameborder="0"
             ></iframe>

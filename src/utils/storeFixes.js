@@ -1,4 +1,10 @@
-import { gameRelayUrl, normalizeGameUrl } from "./gameProxy.js";
+import {
+  gameOriginalUrl,
+  gameRelayUrl,
+  normalizeGameUrl,
+} from "./gameProxy.js";
+import storedata from "../containers/applications/apps/assets/store.json";
+import storeextra from "../containers/applications/apps/assets/store-extra.json";
 
 // Store entries from the upstream catalog that point at retired hosts.
 // A string value replaces a dead app URL; null marks a dead host used only by screenshots.
@@ -20,6 +26,18 @@ const STORE_URL_FIXES = {
     "https://www.crazygames.com/embed/crazy-pixel-apocalypse",
   "taiko.bui.pm": "https://taiko.asia/",
 };
+
+// Games that cannot run through the in-app proxy player stay on the Cloudflare
+// Worker relay: CRACK needs its own service worker (Scramjet hides
+// navigator.serviceWorker), raw.githack answers the relay's egress with an
+// abuse notice for Eggs for Bart, and Smash Karts stays on its loading screen
+// for minutes through the Wisp tunnel. Keyed by host + path, without the
+// scheme or a trailing slash.
+const RELAY_GAME_KEYS = new Set([
+  "crack.zaddy.space",
+  "raw.githack.com/vanta-git/egg-fior-bart/main/index.html",
+  "smashkarts.io",
+]);
 
 const urlKey = (url) => {
   try {
@@ -45,46 +63,71 @@ const isDeadHost = (url) => {
   );
 };
 
-// Point dead store links at a working host, drop dead gallery images and send
-// Store games through the Cloudflare relay. Other Store apps stay direct.
+// Repair a Store app URL: undo old relay URLs, normalize it and apply the
+// dead-host fixes. The result is always the app's own site address.
+const fixUrl = (url) => {
+  let next = gameOriginalUrl(url);
+  const normalized = normalizeGameUrl(next);
+  if (normalized !== next) next = normalized;
+
+  const host = urlHost(next);
+  if (host && typeof STORE_HOST_FIXES[host] === "string") {
+    next = STORE_HOST_FIXES[host];
+  }
+
+  const key = urlKey(next);
+  if (key && Object.prototype.hasOwnProperty.call(STORE_URL_FIXES, key)) {
+    next = STORE_URL_FIXES[key];
+  }
+  return next;
+};
+
+// Addresses of every known Store game, so a game installed before the proxy
+// marker existed is still recognised as a game and opened through the player.
+const GAME_URL_KEYS = new Set();
+const learnGames = (apps) => {
+  for (const app of apps || []) {
+    if (!app || app.type !== "game" || !app.data || app.data.type !== "IFrame")
+      continue;
+    const key = urlKey(fixUrl(app.data.url));
+    if (key) GAME_URL_KEYS.add(key);
+  }
+};
+learnGames(storedata.concat(storeextra));
+
+// Add the fetched Store catalog's games to the known game addresses, so games
+// installed before the proxy marker existed are upgraded when the Store loads.
+export const learnStoreGames = (apps) => learnGames(apps);
+
+// Point dead store links at a working host, drop dead gallery images and mark
+// Store games for the proxy player (or the relay for the few exceptions).
+// Other Store apps stay direct.
 export const fixStoreApp = (app) => {
   const data = app && app.data;
   if (!data) return app;
 
-  let url = data.url;
+  const original = fixUrl(data.url);
+  let url = original;
   let gallery = data.gallery;
-  let changed = false;
+  let changed = url !== data.url;
 
-  const host = urlHost(url);
-  if (host && typeof STORE_HOST_FIXES[host] === "string") {
-    url = STORE_HOST_FIXES[host];
-    changed = true;
+  // installApp saves a copy with type "app", so the gameProxy/gameRelay marker
+  // keeps a saved game on its player, and a known game address upgrades games
+  // installed before the marker existed.
+  const isGame =
+    app.type === "game" ||
+    app.gameProxy === true ||
+    app.gameRelay === true ||
+    (data.type === "IFrame" && GAME_URL_KEYS.has(urlKey(original)));
+  const gameProxy = isGame && data.type === "IFrame";
+  const relayGame = gameProxy && RELAY_GAME_KEYS.has(urlKey(original));
+  if (relayGame) {
+    url = gameRelayUrl(original);
+    if (url !== original) changed = true;
   }
-
-  const normalized = normalizeGameUrl(url);
-  if (normalized !== url) {
-    url = normalized;
-    changed = true;
-  }
-
-  const key = urlKey(url);
-  if (key && Object.prototype.hasOwnProperty.call(STORE_URL_FIXES, key)) {
-    url = STORE_URL_FIXES[key];
-    changed = true;
-  }
-
-  // installApp saves a copy with type "app"; the gameRelay marker keeps the
-  // game URL on the relay when that saved copy is repaired on the next load.
-  const isGame = app.type === "game" || app.gameRelay === true;
-  const gameRelay = isGame && data.type === "IFrame";
-  if (gameRelay) {
-    const relayed = gameRelayUrl(url);
-    if (relayed !== url) {
-      url = relayed;
-      changed = true;
-    }
-    if (app.gameRelay !== true) changed = true;
-  }
+  const wanted = relayGame ? "gameRelay" : gameProxy ? "gameProxy" : null;
+  const other = relayGame ? "gameProxy" : "gameRelay";
+  if (wanted && (app[wanted] !== true || other in app)) changed = true;
 
   if (Array.isArray(gallery)) {
     const liveGallery = gallery.filter((x) => !isDeadHost(x));
@@ -94,16 +137,18 @@ export const fixStoreApp = (app) => {
     }
   }
 
-  return changed
-    ? {
-        ...app,
-        ...(gameRelay ? { gameRelay: true } : null),
-        data: { ...data, url, ...(Array.isArray(gallery) ? { gallery } : null) },
-      }
-    : app;
+  if (!changed) return app;
+
+  const next = { ...app };
+  delete next.gameRelay;
+  delete next.gameProxy;
+  if (wanted) next[wanted] = true;
+  next.data = { ...data, url, ...(Array.isArray(gallery) ? { gallery } : null) };
+  return next;
 };
 
-// Repair apps installed before a Store host moved, so their saved URL stops failing.
+// Repair apps installed before a Store host moved or before games used the
+// proxy player, so saved games keep working and point at their own site.
 export const fixInstalledApps = (installed) => {
   let changed = false;
   const fixed = installed.map((app) => {

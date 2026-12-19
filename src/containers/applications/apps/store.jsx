@@ -6,7 +6,12 @@ import axios from "axios";
 import storedata from "./assets/store.json";
 import storeextra from "./assets/store-extra.json";
 import { installApp } from "../../../actions";
-import { fixStoreApp, mergeStoreApps } from "../../../utils/storeFixes";
+import {
+  fixInstalledApps,
+  fixStoreApp,
+  learnStoreGames,
+  mergeStoreApps,
+} from "../../../utils/storeFixes";
 import { useTranslation } from "react-i18next";
 
 const geneStar = (item, rv = 0) => {
@@ -128,8 +133,37 @@ export const MicroStore = () => {
         .get(url)
         .then((res) => res.data)
         .then((data) => {
-          if (Array.isArray(data))
-            setApps(mergeStoreApps(data, storeextra).map(fixStoreApp));
+          if (Array.isArray(data)) {
+            const merged = mergeStoreApps(data, storeextra).map(fixStoreApp);
+            learnStoreGames(merged);
+            setApps(merged);
+            // Games installed before the proxy marker existed are only known
+            // once the fetched catalog names them; upgrade their saved copy and
+            // the live app entry so they open through the proxy player too.
+            let installed = [];
+            try {
+              installed = JSON.parse(localStorage.getItem("installed") || "[]");
+            } catch (e) {
+              installed = [];
+            }
+            if (Array.isArray(installed) && installed.length) {
+              fixInstalledApps(installed).forEach((app) => {
+                if (!app || !app.icon) return;
+                if (app.gameProxy !== true && app.gameRelay !== true) return;
+                dispatch({
+                  type: "PATCHAPP",
+                  payload: {
+                    icon: app.icon,
+                    patch: {
+                      gameProxy: app.gameProxy === true,
+                      gameRelay: app.gameRelay === true,
+                      data: app.data,
+                    },
+                  },
+                });
+              });
+            }
+          }
         })
         .catch((err) => {
           console.log(err);

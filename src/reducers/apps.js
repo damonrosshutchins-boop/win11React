@@ -71,6 +71,12 @@ const appReducer = (state = defState, action) => {
     obj.z = tmpState.hz;
     tmpState["terminal"] = obj;
     return tmpState;
+  } else if (action.type == "PATCHAPP") {
+    const key = action.payload.icon;
+    if (tmpState[key]) {
+      tmpState[key] = { ...tmpState[key], ...action.payload.patch };
+    }
+    return tmpState;
   } else if (action.type == "ADDAPP") {
     tmpState[action.payload.icon] = action.payload;
     tmpState[action.payload.icon].size = "full";
