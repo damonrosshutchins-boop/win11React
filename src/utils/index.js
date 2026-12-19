@@ -4,17 +4,14 @@ var { taskbar, desktop, pinned, recent } = {
   taskbar: (localStorage.getItem("taskbar") &&
     JSON.parse(localStorage.getItem("taskbar"))) || [
     "Settings",
-    "File Explorer",
     "Browser",
     "Store",
     "Spotify",
   ],
   desktop: (localStorage.getItem("desktop") &&
     JSON.parse(localStorage.getItem("desktop"))) || [
-    "Blue",
     "Unescape",
     "Recycle Bin",
-    "File Explorer",
     "Store",
     "Browser",
     "Github",
@@ -36,7 +33,6 @@ var { taskbar, desktop, pinned, recent } = {
     "Calculator",
     "Spotify",
     "Twitter",
-    "File Explorer",
     "Terminal",
     "Github",
     "Discord",
@@ -48,7 +44,6 @@ var { taskbar, desktop, pinned, recent } = {
     "Twitter",
     "Terminal",
     "Github",
-    "File Explorer",
     "Spotify",
     "Edge",
   ],

@@ -254,17 +254,6 @@ export const loadSettings = () => {
   }
 };
 
-// mostly file explorer
-export const handleFileOpen = (id) => {
-  // handle double click open
-  const item = store.getState().files.data.getId(id);
-  if (item != null) {
-    if (item.type == "folder") {
-      store.dispatch({ type: "FILEDIR", payload: item.id });
-    }
-  }
-};
-
 export const flightMode = () => {
   store.dispatch({ type: "TOGGAIRPLNMD", payload: "" });
 };

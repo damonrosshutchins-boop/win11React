@@ -97,7 +97,7 @@ WHY NOT? Why not just waste a week of your life creating a React project, just t
 - [x] Snap windows in different layouts
 - [x] Browser, Store, Terminal, Calculator
 - [x] Notepad, Vscode, Whiteboard
-- [x] File Explorer + Setting
+- [x] Settings
 - [x] Drag and Resize windows
 - [x] Startup and Lock screen
 - [x] Themes and Background

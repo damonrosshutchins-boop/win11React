@@ -265,8 +265,8 @@ export const Settings = () => {
                               <div className="tile_content">
                                 <p>Windows display language</p>
                                 <p className="tile_desc">
-                                  Windows features like Settings and File
-                                  Explorer will appear in this language
+                                  Windows features like Settings will appear
+                                  in this language
                                 </p>
                               </div>
                               <LangSwitch />

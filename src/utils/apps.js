@@ -39,12 +39,6 @@ const apps = [
     action: "TASKMANAGER",
   },
   {
-    name: "File Explorer",
-    icon: "explorer",
-    type: "app",
-    action: "EXPLORER",
-  },
-  {
     name: "Browser",
     icon: "edge",
     type: "app",
@@ -67,12 +61,6 @@ const apps = [
     name: "Recycle Bin",
     icon: "bin0",
     type: "app",
-  },
-  {
-    name: "Blue",
-    icon: "win/user",
-    type: "app",
-    action: "EXPLORER",
   },
   {
     name: "Alarms",
