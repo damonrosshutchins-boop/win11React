@@ -48,9 +48,10 @@ Store games keep their original site address (for example
 proxy runtime as the Browser app (`public/search/`: Scramjet with the libcurl
 and Epoxy engines over a Wisp relay), so all game traffic is relayed instead
 of loaded directly, and ad and tracker hosts in the search service worker's
-block list are refused before the relay opens a connection. The player shows
-the game's own address in a slim bar above the game, not a relay host such as
-`workers.dev`. Its relay and engine follow the Browser app's Seuss Search
+block list are refused before the relay opens a connection. The player has no
+top bar with a site address or load time; the game fills the whole frame.
+Games opened from the Games list get only a small floating Back to Games
+button. Its relay and engine follow the Browser app's Seuss Search
 settings. `src/utils/gameProxy.js` builds the player URL and decodes old relay
 URLs; `src/utils/storeFixes.js` marks Store games with `gameProxy`, keeps
 their original URL in the fetched Store catalog, the bundled extra games and
@@ -92,7 +93,7 @@ builds from [GN-Math](https://gn-math.dev/games.html), the
 [Ultimate Catalog of Web Game Ports](https://github.com/Carter54git/Ultimate-Catalog-Of-Web-Game-Ports)
 and [DuckMath](https://github.com/gabadagabadgoo/duckmath.github.io).
 Every game opens through `public/search/player.html` inside the Games window,
-with a Back to Games button in the player bar. The Games entry sets
+with a small floating Back to Games button over the game. The Games entry sets
 `allowGamePermissions` so the iframe can pass autoplay, fullscreen and gamepad
 permissions to the player. All game traffic uses the same Seuss Search proxy
 and Wisp relay as the other Store games and no Cloudflare Worker relay is used.
