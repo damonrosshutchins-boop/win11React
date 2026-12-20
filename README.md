@@ -86,9 +86,20 @@ play page opens as the Fortnite Store game: for the Store URL with Retrora's
 built-in guest test profile (`?auth=0`), the search worker marks and patches
 the rewritten frontend import so the proxied page counts as local and defaults
 a fresh profile to offline mode. The Store entry then opens directly to the
-Season 1 modes screen and Battle Royale lobby without a Retrora login. Loading
-a match downloads the game's world bundle through the relay and can be slow on
-the first try. Other Retrora pages keep the normal portal redirect.
+Season 1 modes screen and Battle Royale lobby without a Retrora login. Retrora
+serves its public game data under `/gamefiles/` with CORS enabled, so the search
+worker sends those range requests directly from the browser instead of through
+the relay, skips the browser HTTP cache for those ranges, and cancels reads the
+game aborts. That keeps the large `.pak` reads from filling the relay's
+connection pool and lets the first match stream its character and island assets
+quickly while the world bundle downloads from `/play/` through the relay. For
+the Store guest page the worker also starts the world download as soon as the
+modes screen opens and splits the bundle into parallel byte-range requests, so
+it is cached before Play when possible and several relay connections fetch it
+at once. Match art waits until those ranges are in flight so its asset work
+does not delay the world download. If range requests fail it falls back to one
+full request. If a direct game-file request fails, the worker falls back to
+the relay. Other Retrora pages keep the normal portal redirect.
 Games with a domain lock in their code, such as the X Trench Run embed on
 Miniplay, still fail through a proxy because they only run on their own host.
 

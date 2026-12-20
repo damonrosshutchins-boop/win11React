@@ -124,12 +124,15 @@
   // frontend.js import, and only that marked script is patched, so opening
   // Retrora normally through the proxy keeps the portal login redirect. The
   // marked page also defaults a fresh profile to offline mode, so the guest
-  // starts in the offline Battle Royale lobby.
+  // starts in the offline Battle Royale lobby, and starts the first-match
+  // world bundle download in parallel byte ranges when the modes screen opens
+  // instead of letting it wait behind other relay work on Play.
   const RETRORA_HOST = "retrora.org";
   const RETRORA_MARK = "seuss_retrora";
   function patchRetroraPage(html, page) {
     if (page.hostname.toLowerCase() !== RETRORA_HOST || !/^\/play\//i.test(page.pathname)) return html;
     if (page.searchParams.get("auth") !== "0") return html;
+    if (page.searchParams.get("release") !== "1.8.1") return html;
     const hook = /(retrora\.org%2Fplay%2Ffrontend\.js)(%3F[^"?#\s<]*)?/gi;
     let patched = html.replace(hook, (match, base, query) => {
       if (new RegExp("%26" + RETRORA_MARK + "%3D", "i").test(query || "")) return match;
@@ -139,6 +142,166 @@
     const offline = /offline:\s*saved\.offline === true/;
     if (offline.test(patched)) patched = patched.replace(offline, "offline: saved.offline !== false");
     else console.warn("[Seuss proxy] Retrora offline default not found; offline mode may need to be picked in settings");
+    // A match cannot start until Retrora downloads its 127 MB world bundle
+    // from /play/ through the relay (the origin does not send CORS headers for
+    // that folder). Start the download as soon as the modes screen opens and
+    // split it into byte ranges so several relay connections fetch it at once;
+    // Play reuses that download or waits for it instead of starting a new one.
+    // Match art starts only after the world ranges are in flight so it cannot
+    // hold up the download. The finished bytes still pass Retrora's own size
+    // and SHA-256 check before the world is installed.
+    const worldBegin = patched.indexOf("async function prepareWorldAssets(mm)");
+    const worldHead = "async function readyUp(partyConfirmed = false)";
+    const worldEnd = worldBegin < 0 ? -1 : patched.indexOf(worldHead, worldBegin);
+    const readyBrace = worldEnd < 0 ? -1 : patched.indexOf("{", worldEnd + worldHead.length);
+    const worldHookApplied = worldBegin >= 0 && readyBrace > worldBegin;
+    if (worldHookApplied) {
+      const worldOld = patched.slice(worldBegin, readyBrace + 1);
+      patched = patched.replace(worldOld, [
+        "let worldDownload = null;",
+        "let worldStarted = null;",
+        "let worldStartedResolve = null;",
+        "function markWorldStarted() {",
+        "  if (worldStartedResolve) { worldStartedResolve(); worldStartedResolve = null; }",
+        "}",
+        "function retroraWorldStarted() {",
+        "  if (state.worldResult || state.worldPrepared) return Promise.resolve();",
+        "  return worldStarted || Promise.resolve();",
+        "}",
+        "function retroraWorldDownload() {",
+        "  if (state.worldPrepared) return Promise.resolve(state.worldResult || null);",
+        "  if (state.worldResult) return Promise.resolve(state.worldResult);",
+        "  if (worldDownload) return worldDownload;",
+        "  if (!worldStarted) worldStarted = new Promise((resolve) => { worldStartedResolve = resolve; });",
+        "  const task = (async () => {",
+        "    const response = await fetch(`./world-1.8.1.json?v=${BUILD}`, { cache: \"no-cache\" });",
+        "    if (!response.ok) throw new Error(\"The island assets are unavailable. Try again.\");",
+        "    const manifest = fe.worldBundleManifest(await response.json());",
+        "    const url = new URL(manifest.file, document.baseURI);",
+        "    url.searchParams.set(\"v\", manifest.sha256);",
+        "    let store = null;",
+        "    try { store = await caches.open(\"retrora-world-1.8.1\"); } catch {}",
+        "    const verify = async (bytes) => {",
+        "      if (bytes.byteLength !== manifest.bytes) throw new Error(\"The island download is incomplete. Try again.\");",
+        "      const digest = await crypto.subtle.digest(\"SHA-256\", bytes);",
+        "      const hash = Array.from(new Uint8Array(digest), value => value.toString(16).padStart(2, \"0\")).join(\"\");",
+        "      if (hash !== manifest.sha256) throw new Error(\"The island download could not be verified. Try again.\");",
+        "      return bytes;",
+        "    };",
+        "    const cached = store ? await store.match(url.href).catch(() => null) : null;",
+        "    if (cached) {",
+        "      try {",
+        "        const bytes = await verify(await cached.arrayBuffer());",
+        "        markWorldStarted();",
+        "        return { manifest, bytes, saved: true };",
+        "      } catch { await store.delete(url.href).catch(() => {}); }",
+        "    }",
+        "    let downloaded = null;",
+        "    const rangeAbort = new AbortController();",
+        "    try {",
+        "      const size = manifest.bytes;",
+        "      const count = Math.min(8, Math.max(1, size));",
+        "      const chunk = Math.ceil(size / count);",
+        "      const requests = [];",
+        "      for (let i = 0; i < count; i++) {",
+        "        const start = i * chunk;",
+        "        const end = Math.min(size - 1, start + chunk - 1);",
+        "        if (start > end) break;",
+        "        requests.push(fetch(url, { headers: { Range: \"bytes=\" + start + \"-\" + end }, signal: rangeAbort.signal, cache: \"no-store\" }));",
+        "      }",
+        "      const responses = await Promise.all(requests);",
+        "      if (responses.length > 1 && responses.every((response) => response.status === 206)) {",
+        "        markWorldStarted();",
+        "        const merged = new Uint8Array(size);",
+        "        let received = 0;",
+        "        await Promise.all(responses.map(async (response, index) => {",
+        "          const start = index * chunk;",
+        "          const part = new Uint8Array(await response.arrayBuffer());",
+        "          if (start + part.byteLength > size) throw new Error(\"The island download is incomplete. Try again.\");",
+        "          merged.set(part, start);",
+        "          received += part.byteLength;",
+        "        }));",
+        "        if (received !== size) throw new Error(\"The island download is incomplete. Try again.\");",
+        "        downloaded = new Response(merged);",
+        "      } else {",
+        "        rangeAbort.abort();",
+        "        for (const response of responses) { try { await response.body?.cancel(); } catch {} }",
+        "        markWorldStarted();",
+        "        downloaded = await fetch(url, { cache: \"no-store\" });",
+        "      }",
+        "    } catch (error) {",
+        "      rangeAbort.abort();",
+        "      console.warn(\"[Retrora] Chunked world download failed; using one request:\", error);",
+        "      markWorldStarted();",
+        "      downloaded = await fetch(url, { cache: \"no-store\" });",
+        "    }",
+        "    if (!downloaded.ok) throw new Error(\"The island assets are unavailable. Try again.\");",
+        "    const bytes = await verify(await downloaded.arrayBuffer());",
+        "    let saved = false;",
+        "    if (store) saved = await store.put(url.href, new Response(bytes, { headers: { \"content-type\": \"application/octet-stream\" } })).then(() => true).catch(() => false);",
+        "    return { manifest, bytes, saved };",
+        "  })();",
+        "  worldDownload = task;",
+        "  task.then((result) => { state.worldResult = result; }, () => {}).finally(() => {",
+        "    markWorldStarted();",
+        "    if (worldDownload === task) worldDownload = null;",
+        "    worldStarted = null;",
+        "  });",
+        "  return task;",
+        "}",
+        "function prefetchWorldBundle() {",
+        "  if (isCh5Release || state.worldPrepared || state.worldResult || !state.view || typeof state.view.install_world_bundle !== \"function\") return;",
+        "  retroraWorldDownload().catch((error) => console.warn(\"[Retrora] World bundle prefetch failed:\", error));",
+        "}",
+        "async function prepareWorldAssets(mm) {",
+        "  if (state.worldPrepared || typeof state.view.install_world_bundle !== \"function\") return true;",
+        "  const controller = new AbortController();",
+        "  mm.assetsAbort = controller;",
+        "  matchmaking(\"Loading\");",
+        "  try {",
+        "    const aborted = new Promise((_, reject) => {",
+        "      const stop = () => reject(new Error(\"The island download was cancelled.\"));",
+        "      if (controller.signal.aborted) stop();",
+        "      else controller.signal.addEventListener(\"abort\", stop, { once: true });",
+        "    });",
+        "    aborted.catch(() => {});",
+        "    const result = await Promise.race([retroraWorldDownload(), aborted]);",
+        "    if (mm.cancelled) return false;",
+        "    const packages = state.view.install_world_bundle(new Uint8Array(result.bytes));",
+        "    if (packages !== result.manifest.packages) throw new Error(\"The island assets could not be prepared. Try again.\");",
+        "    state.worldResult = null;",
+        "    state.worldPrepared = true;",
+        "    state.worldBundleReceipt = { sha256: result.manifest.sha256, packages, textures: result.manifest.textures, saved: result.saved };",
+        "    return true;",
+        "  } catch (error) {",
+        "    if (!mm.cancelled) mm.why = error && error.message ? error.message : \"The island assets could not be loaded. Try again.\";",
+        "    return false;",
+        "  } finally {",
+        "    delete mm.assetsAbort;",
+        "  }",
+        "}",
+        "",
+        "async function readyUp(partyConfirmed = false) {"
+      ].join("\n"));
+    } else {
+      console.warn("[Seuss proxy] Retrora world assets hook not found; leaving the match loader unchanged");
+    }
+    const modesShown = /show\("modes"\);\r?\n  void loadLocker\(\);/;
+    if (worldHookApplied && modesShown.test(patched)) {
+      patched = patched.replace(modesShown, 'show("modes");\n  setTimeout(prefetchWorldBundle, 0);\n  void loadLocker();');
+    } else {
+      console.warn("[Seuss proxy] Retrora modes hook not found; world prefetch will start on Play");
+    }
+    const lobbyShown = /lobbyTab\("play"\);\r?\n    show\("lobby"\);/;
+    if (worldHookApplied && lobbyShown.test(patched)) {
+      patched = patched.replace(lobbyShown, 'lobbyTab("play");\n    show("lobby");\n    setTimeout(prefetchWorldBundle, 0);');
+    }
+    const artStart = /state\.mm = mm;\r?\n  void prepareMatchArt\(\);\r?\n  \$\("ready"\)\.textContent = "Cancel";/;
+    if (worldHookApplied && artStart.test(patched)) {
+      patched = patched.replace(artStart, 'state.mm = mm;\n  retroraWorldDownload().catch(() => {});\n  void retroraWorldStarted().then(() => { if (!mm.cancelled) prepareMatchArt(); });\n  $("ready").textContent = "Cancel";');
+    } else {
+      console.warn("[Seuss proxy] Retrora match art hook not found; match art may delay the world bundle");
+    }
     return patched;
   }
   async function patchRetroraScript(event, response) {
@@ -160,6 +323,52 @@
     headers.delete("content-length");
     headers.delete("content-encoding");
     return new Response(patched, { status: response.status, statusText: response.statusText, headers });
+  }
+  // Retrora keeps its game data in a CORS-enabled bucket under /gamefiles/.
+  // The play page streams many multi-gigabyte pak ranges from that folder while
+  // it boots and loads a match. Sending those ranges through the relay fills
+  // the transport's per-host connection pool, so the world bundle (served from
+  // /play/ without CORS) waits behind them and a match never starts. Fetch the
+  // public game data directly from the browser instead; if the direct request
+  // fails, fall back to the relay below so the game still loads.
+  function isRetroraGameFile(target) {
+    return !!target && target.protocol === "https:" &&
+      target.hostname.toLowerCase() === RETRORA_HOST &&
+      /^\/gamefiles\//i.test(target.pathname);
+  }
+  async function fetchRetroraGameFile(event, target) {
+    const request = event.request;
+    if (request.method !== "GET" && request.method !== "HEAD") return null;
+    // The game aborts range reads it no longer needs while streaming the
+    // island and loading characters. Cancel the direct fetch too, or those
+    // abandoned ranges keep using connections and starve the ranges it waits
+    // for. An aborted request is not a direct-fetch failure, so never retry it
+    // through the relay. Do not use the HTTP cache for these ranges: on a cache
+    // miss Chromium serializes many small ranges of one pak and slows the first
+    // match load by several times; Retrora's own engine handles caching.
+    if (request.signal?.aborted) return new Response(null, { status: 499 });
+    try {
+      const headers = new Headers();
+      const range = request.headers.get("range");
+      if (range) headers.set("range", range);
+      const response = await fetch(target.href, {
+        method: request.method,
+        headers,
+        credentials: "omit",
+        cache: "no-store",
+        signal: request.signal
+      });
+      if (response.ok || response.status === 416) return response;
+      try { await response.body?.cancel(); } catch { /* no body */ }
+      console.warn("[Seuss proxy] Retrora game file direct status " + response.status + "; using the relay:", target.pathname);
+      return null;
+    } catch (error) {
+      if (request.signal?.aborted || error?.name === "AbortError") {
+        return new Response(null, { status: 499 });
+      }
+      console.warn("[Seuss proxy] Retrora game file direct fetch failed; using the relay:", target.pathname, error);
+      return null;
+    }
   }
   // Read the routed document through a clone so an untouched page keeps its
   // original body; only a page whose base or loader hook actually moved is rebuilt.
@@ -450,6 +659,13 @@
         if (target && target.hostname.toLowerCase() === CRACK_HOST &&
             /^\/(?:Build|StreamingAssets)\//.test(target.pathname)) {
           event.respondWith(serveCrackSplitFile(event, target));
+          return;
+        }
+        if (isRetroraGameFile(target)) {
+          event.respondWith((async () => {
+            const direct = await fetchRetroraGameFile(event, target);
+            return direct || proxyResponse(event);
+          })());
           return;
         }
         event.respondWith(proxyResponse(event));
