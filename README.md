@@ -152,21 +152,21 @@ games. Source-only catalog entries without a playable build are not listed.
 
 #### Spotify app (this fork)
 
-The built-in **Spotify** app embeds [SpotifyClone](https://github.com/shubhamsinghshubham777/SpotifyClone)
-by Shubham Singh. `public/spotify/` holds the static build from upstream commit
-`b4bbfa0` (`./gradlew wasmJsBrowserDistribution`). The bundled copy keeps the
-upstream UI but makes these changes so it works inside the app's subfolder and
-window:
+The built-in **Spotify** app (`public/spotify/`) is a Spotify-style web player
+with working search and playback. It uses the public Apple Music catalog through
+the iTunes Search API (`https://itunes.apple.com/search`, no key or login) and
+plays each song's official 30-second preview in an HTML `<audio>` element.
 
-- Image URLs in `Assets.kt` and `SideBar.kt` are relative, not root-absolute.
-- `index.html` uses `<base href="./">` and omits the Vercel analytics script.
-- `spotify.webmanifest` uses a relative `start_url`.
-- `index.css` drops the upstream 800×700 minimum page size and hides page
-  overflow so the footer player fits smaller windows.
+- Search songs or artists from the top bar. Results show cover art, artist,
+album and duration.
+- Home has artist mixes and Browse tiles that start searches for popular artists
+and genres.
+- The player has play/pause, previous/next, shuffle, repeat, seek, volume and
+Liked Songs. Liked songs, recent tracks and volume are saved in `localStorage`.
+- `spotify.jsx` opens the player in an iframe with `allow="autoplay"`.
 
-The app opens the clone in an iframe inside the Spotify window and no longer
-calls the dead `dev.saavn.me` API. Upstream SpotifyClone is a UI demo and does
-not play audio.
+The previous static SpotifyClone demo was removed because it had no working
+search or audio.
 
 ![Home](./public/img/home.jpg)
 

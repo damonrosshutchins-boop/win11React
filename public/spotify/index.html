@@ -1,17 +1,99 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <base href="./">
-    <link rel="icon" href="./favicon.ico">
-    <link rel="icon" sizes="16x16" type="image/png" href="./favicon-16.png">
-    <link rel="icon" sizes="32x32" type="image/png" href="./favicon-32.png">
-    <link rel="manifest" href="spotify.webmanifest"/>
-    <link rel="stylesheet" href="index.css">
-    <meta charset="UTF-8">
-    <script src="main.bundle.js"></script>
-    <title>Spotify - Web Player: Music for everyone</title>
+  <base href="./">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="./favicon.ico">
+  <link rel="icon" sizes="16x16" type="image/png" href="./favicon-16.png">
+  <link rel="icon" sizes="32x32" type="image/png" href="./favicon-32.png">
+  <link rel="manifest" href="spotify.webmanifest">
+  <link rel="stylesheet" href="index.css">
+  <title>Spotify - Web Player</title>
+  <script src="app.js" defer></script>
 </head>
 <body>
-<div id="root" style="height: 100%"></div>
+  <div id="app" class="app">
+    <aside class="sidebar" id="sidebar" aria-label="Spotify navigation">
+      <div class="side-box side-nav">
+        <a class="brand" href="#" id="brand-home" aria-label="Spotify home">
+          <img src="./ic_spotify_logo.svg" alt="" width="28" height="28">
+          <span class="brand-name">Spotify</span>
+        </a>
+        <button class="nav-btn" type="button" data-nav="home" id="nav-home" title="Home">
+          <span class="ic" data-icon="home"></span><span class="nav-label">Home</span>
+        </button>
+        <button class="nav-btn" type="button" data-nav="search" id="nav-search" title="Search">
+          <span class="ic" data-icon="search"></span><span class="nav-label">Search</span>
+        </button>
+      </div>
+      <div class="side-box side-library">
+        <div class="library-head">
+          <span class="library-title">Your Library</span>
+        </div>
+        <div id="library" class="library-list"></div>
+      </div>
+    </aside>
+
+    <main class="main" id="main">
+      <header class="topbar">
+        <form id="search-form" class="search-form" role="search">
+          <span class="search-icon" data-icon="search"></span>
+          <input id="search-input" class="search-input" type="search" placeholder="What do you want to play?" autocomplete="off" spellcheck="false" aria-label="Search songs">
+          <button id="search-clear" class="search-clear" type="button" aria-label="Clear search" title="Clear search" hidden>
+            <span class="ic" data-icon="x"></span>
+          </button>
+        </form>
+        <span class="preview-pill" title="Apple Music previews are 30 seconds long">30s previews</span>
+      </header>
+      <div id="view" class="view" tabindex="-1"></div>
+    </main>
+
+    <footer class="player" id="player" aria-label="Now playing">
+      <div class="np-left">
+        <div class="np-art" id="np-art"><span class="ic" data-icon="music"></span></div>
+        <div class="np-meta">
+          <span class="np-title" id="np-title">Nothing playing</span>
+          <span class="np-artist" id="np-artist">Pick a song to start</span>
+        </div>
+        <button class="icon-btn np-like" id="np-like" type="button" aria-label="Save to Liked Songs" title="Save to Liked Songs" disabled>
+          <span class="ic" data-icon="heart"></span>
+        </button>
+      </div>
+      <div class="np-center">
+        <div class="np-controls">
+          <button class="icon-btn" id="btn-shuffle" type="button" aria-label="Shuffle" title="Shuffle" aria-pressed="false">
+            <span class="ic" data-icon="shuffle"></span>
+          </button>
+          <button class="icon-btn" id="btn-prev" type="button" aria-label="Previous track" title="Previous" disabled>
+            <span class="ic" data-icon="prev"></span>
+          </button>
+          <button class="play-btn" id="btn-toggle" type="button" aria-label="Play" title="Play">
+            <span class="ic" data-icon="play"></span>
+          </button>
+          <button class="icon-btn" id="btn-next" type="button" aria-label="Next track" title="Next" disabled>
+            <span class="ic" data-icon="next"></span>
+          </button>
+          <button class="icon-btn" id="btn-repeat" type="button" aria-label="Repeat" title="Repeat" aria-pressed="false">
+            <span class="ic" data-icon="repeat"></span>
+          </button>
+        </div>
+        <div class="np-progress">
+          <span id="time-cur">0:00</span>
+          <input id="seek" class="slider" type="range" min="0" max="1000" step="1" value="0" aria-label="Seek" disabled>
+          <span id="time-dur">0:00</span>
+        </div>
+      </div>
+      <div class="np-right">
+        <button class="icon-btn" id="btn-mute" type="button" aria-label="Mute" title="Mute">
+          <span class="ic" data-icon="volume"></span>
+        </button>
+        <input id="volume" class="slider volume" type="range" min="0" max="100" step="1" value="80" aria-label="Volume">
+      </div>
+    </footer>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  </div>
+  <audio id="audio" preload="none"></audio>
 </body>
 </html>

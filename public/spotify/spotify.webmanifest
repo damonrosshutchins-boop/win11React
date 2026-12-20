@@ -1,7 +1,7 @@
 {
   "name": "Spotify - Web Player: Music for everyone",
   "short_name": "Spotify",
-  "description": "Spotify is a digital music service that gives you access to millions of songs.",
+  "description": "Search songs and play 30-second previews from the Apple Music catalog.",
   "icons": [
     {
       "src": "favicon-16.png",

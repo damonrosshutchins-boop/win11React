@@ -4,10 +4,8 @@ import { ToolBar, LazyComponent } from "../../../utils/general";
 
 import "./assets/spotify.scss";
 
-// Spotify is the static SpotifyClone app by Shubham Singh
-// (https://github.com/shubhamsinghshubham777/SpotifyClone, commit b4bbfa0),
-// built from its wasmJsBrowserDistribution output and bundled under
-// public/spotify.
+// Spotify is a self-contained web player bundled under public/spotify.
+// It searches the public Apple Music catalog and plays 30-second previews.
 const SPOTIFY_PAGE = `${import.meta.env.BASE_URL}spotify/index.html`;
 
 export const Spotify = () => {
