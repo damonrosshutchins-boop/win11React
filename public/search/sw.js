@@ -289,7 +289,7 @@
     const modesShown = /show\("modes"\);\r?\n  void loadLocker\(\);/;
     if (worldHookApplied && modesShown.test(patched)) {
       patched = patched.replace(modesShown, 'show("modes");\n  setTimeout(prefetchWorldBundle, 0);\n  void loadLocker();');
-    } else {
+    } else if (worldHookApplied) {
       console.warn("[Seuss proxy] Retrora modes hook not found; world prefetch will start on Play");
     }
     const lobbyShown = /lobbyTab\("play"\);\r?\n    show\("lobby"\);/;
@@ -299,8 +299,16 @@
     const artStart = /state\.mm = mm;\r?\n  void prepareMatchArt\(\);\r?\n  \$\("ready"\)\.textContent = "Cancel";/;
     if (worldHookApplied && artStart.test(patched)) {
       patched = patched.replace(artStart, 'state.mm = mm;\n  retroraWorldDownload().catch(() => {});\n  void retroraWorldStarted().then(() => { if (!mm.cancelled) prepareMatchArt(); });\n  $("ready").textContent = "Cancel";');
-    } else {
+    } else if (worldHookApplied) {
       console.warn("[Seuss proxy] Retrora match art hook not found; match art may delay the world bundle");
+    }
+    // Store windows embed the player inside another frame. Focus the game when
+    // the match starts so Space and WASD work without an extra click first.
+    const matchShown = /show\("match"\);\r?\n  state\.timings\.drop = Math\.round\(performance\.now\(\)\);\r?\n  lockPointer\(\);/;
+    if (worldHookApplied && matchShown.test(patched)) {
+      patched = patched.replace(matchShown, 'show("match");\n  state.timings.drop = Math.round(performance.now());\n  try { window.focus(); } catch {}\n  lockPointer();');
+    } else if (worldHookApplied) {
+      console.warn("[Seuss proxy] Retrora match focus hook not found; click the game view before using the keyboard");
     }
     return patched;
   }

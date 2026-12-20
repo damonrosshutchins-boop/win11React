@@ -6,7 +6,7 @@
     "data": {
       "type": "IFrame",
       "url": "https://retrora.org/play/?release=1.8.1&auth=0&match=off",
-      "desc": "Fortnite Season 1 (1.8.1) in your browser, powered by Retrora. It opens directly in the app through the proxy player with a guest profile and offline mode selected.\nChoose Battle Royale to enter the Season 1 lobby. Loading a match downloads large world files through the relay, so the first load can take a long time. Save the World is not playable in the browser yet.",
+      "desc": "Fortnite Season 1 (1.8.1) in your browser, powered by Retrora. It opens through the proxy player with a guest profile and offline mode.\nChoose Battle Royale to enter the Season 1 lobby, click Play, then wait for the Battle Bus to reach the island and press Space to jump. Click the game view to capture the mouse, use WASD to move, and left click to shoot or harvest. The first match prepares the island; later matches reuse the saved island data. Save the World is not playable in the browser yet.",
       "feat": "Fortnite Season 1 (1.8.1) in the browser\nOpens directly to an offline Battle Royale lobby\nGuest profile through the proxy player"
     }
   },
