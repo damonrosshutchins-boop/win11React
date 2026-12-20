@@ -128,8 +128,8 @@
       "type": "IFrame",
       "url": "search/games.html",
       "allowGamePermissions": true,
-      "desc": "A library of 800+ playable browser game ports from the Ultimate Catalog of Web Game Ports and DuckMath. Search by name or letter, then open any game in the proxy player inside the Games window.\nEvery game uses the same Seuss Search proxy player as the other Store games, with no other relay. Adult, NSFW, furry, and femboy entries are not included.",
-      "feat": "800+ playable browser game ports\nSearch and A–Z filters\nEvery game opens through the proxy player"
+      "desc": "A library of 1,500+ playable browser games from GN-Math, the Ultimate Catalog of Web Game Ports and DuckMath. Search by name or letter, then open any game in the proxy player inside the Games window.\nEvery game uses the same Seuss Search proxy player as the other Store games, with no other relay. Adult, NSFW, furry, and femboy entries are not included.",
+      "feat": "1,500+ playable browser games\nSearch and A–Z filters\nEvery game opens through the proxy player"
     }
   }
 ]

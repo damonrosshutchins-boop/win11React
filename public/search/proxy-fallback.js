@@ -239,10 +239,15 @@ export class DualTransport {
         : Object.assign(new Error("The operation was aborted."), { name: "AbortError" });
     }
     const host = hostKey(remote);
+    const head = String(method || "GET").toUpperCase() === "HEAD";
     const safe = SAFE_METHODS.has(String(method || "GET").toUpperCase());
     const attempts = [];
     let lastError = null;
-    for (const name of this.orderFor(host)) {
+    // libcurl.js 0.7.5 reports CURLE_PARTIAL_FILE (18) for HEAD replies that
+    // include Content-Length (for example jsDelivr ROM checks). Epoxy sends
+    // HEAD correctly, so use it first for HEAD without changing host preference.
+    const order = head ? [this.fallbackName, this.primaryName] : this.orderFor(host);
+    for (const name of order) {
       let client;
       try {
         client = await this.ensure(name);
@@ -254,7 +259,7 @@ export class DualTransport {
       }
       try {
         const response = await client.request(remote, method, body, headers, signal);
-        this.remember(host, name);
+        if (!head) this.remember(host, name);
         return response;
       } catch (error) {
         if (isAbort(error, signal)) throw error;

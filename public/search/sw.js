@@ -39,7 +39,7 @@
   // them. The routing prefix encodes the destination host in one path segment,
   // so the target is recovered from that and matched against ad networks only:
   // site and media hosts are never on this list.
-  const AD_HOSTS = /^(?:[a-z0-9-]+\.)*(?:adsterra\.com|popads\.net|propellerads\.com|onclickads\.net|google-analytics\.com|googletagmanager\.com|doubleclick\.net|googlesyndication\.com|googleadservices\.com|googletagservices\.com|adservice\.google\.[a-z.]+|adnxs\.com|amazon-adsystem\.com|criteo\.(?:com|net)|taboola\.com|outbrain\.com|pubmatic\.com|rubiconproject\.com|openx\.net|moatads\.com|adsrvr\.org|casalemedia\.com|sharethrough\.com|teads\.tv|smartadserver\.com|yieldmo\.com|mgid\.com|zedo\.com|advertising\.com|adroll\.com|quantserve\.com|bluekai\.com|demdex\.net|everesttech\.net|bidswitch\.net|33across\.com|gumgum\.com|smaato\.net|inmobi\.com|applovin\.com|unityads\.unity3d\.com|vungle\.com|chartboost\.com|ironsrc\.com|adcolony\.com|fyber\.com|tapjoy\.com|scorecardresearch\.com|sitescout\.com|turn\.com|adinplay\.com|atmtd\.com|bids\.ws|opti-digital\.com|id5-sync\.com)$/;
+  const AD_HOSTS = /^(?:[a-z0-9-]+\.)*(?:adsterra\.com|popads\.net|propellerads\.com|onclickads\.net|google-analytics\.com|googletagmanager\.com|doubleclick\.net|googlesyndication\.com|googleadservices\.com|googletagservices\.com|adservice\.google\.[a-z.]+|adnxs\.com|amazon-adsystem\.com|criteo\.(?:com|net)|taboola\.com|outbrain\.com|pubmatic\.com|rubiconproject\.com|openx\.net|moatads\.com|adsrvr\.org|casalemedia\.com|sharethrough\.com|teads\.tv|smartadserver\.com|yieldmo\.com|mgid\.com|zedo\.com|advertising\.com|adroll\.com|quantserve\.com|bluekai\.com|demdex\.net|everesttech\.net|bidswitch\.net|33across\.com|gumgum\.com|smaato\.net|inmobi\.com|applovin\.com|unityads\.unity3d\.com|vungle\.com|chartboost\.com|ironsrc\.com|adcolony\.com|fyber\.com|tapjoy\.com|scorecardresearch\.com|sitescout\.com|turn\.com|adinplay\.com|atmtd\.com|bids\.ws|opti-digital\.com|id5-sync\.com|bellnewyork\.org|rev\.iq|r9x\.in)$/;
   // The routing prefix encodes the destination in one path segment. The ad
   // check, the base rewrite and the synthetic routes below recover it here.
   function routeInfo(url) {
@@ -105,6 +105,17 @@
     if (patched === html) console.warn("[Seuss proxy] CRACK loader hook not found; split files may not load");
     return patched;
   }
+  // GN-Math puts an obfuscated ad wrapper (<script data-r="...">) and a
+  // Google tag snippet in every game page. Remove that wrapper before the page
+  // runs so pop-up/ad requests do not compete with the game; the game's own
+  // scripts, base URL and assets stay untouched.
+  const GN_MATH_HOST = "gn-math.github.io";
+  function patchGnMathPage(html, page) {
+    if (page.hostname.toLowerCase() !== GN_MATH_HOST || !/^\/html\//i.test(page.pathname)) return html;
+    return html
+      .replace(/<script\b[^>]*\bdata-r\s*=\s*(?:"[^"]*"|'[^']*'|)[^>]*>[\s\S]*?<\/script>/gi, "")
+      .replace(/<script\b[^>]*\bsrc\s*=\s*(?:"[^"]*googletagmanager\.com\/gtag\/js[^"]*"|'[^']*googletagmanager\.com\/gtag\/js[^']*')[^>]*>\s*<\/script>/gi, "");
+  }
   // Read the routed document through a clone so an untouched page keeps its
   // original body; only a page whose base or loader hook actually moved is rebuilt.
   async function rewriteBase(event, response) {
@@ -113,7 +124,7 @@
     const page = encodedTarget(event.request.url);
     if (!page) return response;
     const html = await response.clone().text();
-    const patched = patchCrackPage(resolveBase(stripIntegrity(html), page), page);
+    const patched = patchGnMathPage(patchCrackPage(resolveBase(stripIntegrity(html), page), page), page);
     if (patched === html) return response;
     const headers = new Headers(response.headers);
     // The body was decoded to text, so the encoded length no longer applies.
@@ -310,7 +321,39 @@
     }
   }
   async function proxyResponse(event) {
-    let response = await self.$scramjetController.route(event);
+    const routed = await self.$scramjetController.route(event);
+    // XHR HEAD aborts when a service worker returns a body with the response;
+    // HEAD replies carry headers only, so drop the wrapped body here.
+    if (event.request.method === "HEAD") {
+      if (routed.body) routed.body.cancel().catch(() => {});
+      return new Response(null, {
+        status: routed.status,
+        statusText: routed.statusText,
+        headers: routed.headers
+      });
+    }
+    let response = routed;
+    try {
+      // Scramjet rewrites worker scripts into a loader that imports the proxy
+      // runtime, so the origin response's length and encoding no longer apply.
+      // A worker loaded from a COEP (credentialless) document must also get a
+      // COEP header on its own script response, or Chrome rejects it with
+      // ERR_BLOCKED_BY_RESPONSE (coep-frame-resource-needs-coep-header).
+      const destination = event.request.destination;
+      if (destination === "worker" || destination === "sharedworker") {
+        const headers = new Headers(response.headers);
+        headers.delete("content-length");
+        headers.delete("content-encoding");
+        headers.set("Cross-Origin-Embedder-Policy", "credentialless");
+        response = new Response(response.body, {
+          status: response.status,
+          statusText: response.statusText,
+          headers
+        });
+      }
+    } catch (error) {
+      console.warn("[Seuss proxy] Worker header fix skipped:", error);
+    }
     try {
       response = await rewriteBase(event, response);
     } catch (error) {

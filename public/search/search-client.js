@@ -8,7 +8,7 @@
 // seuss-search.html.
 import { browserLikeTransport } from "./proxy-headers.js?v=7";
 import { politeTransport } from "./proxy-politeness.js?v=3";
-import { DualTransport, classifyTransportError, transportErrorHelp } from "./proxy-fallback.js?v=5";
+import { DualTransport, classifyTransportError, transportErrorHelp } from "./proxy-fallback.js?v=6";
 const base = new URL("./", import.meta.url).pathname;
 const asset = path => base + path;
 // Keep in sync with package.json and sw.js. Versioned runtime URLs make a
@@ -550,6 +550,20 @@ async function createController(onStage) {
       wasmPath: runtime("scram/scramjet.wasm"),
       injectPath: runtime("controller/controller.inject.js"),
       prefix: base + "scramjet/"
+    },
+    // GN-Math's EmulatorJS pages run Emscripten/7z workers that index typed
+    // arrays in tight loops. Wrapping every computed property key in
+    // $scramjet$prop() makes core decompression many times slower, so keep
+    // computed keys direct there. Appending worker code directly instead of
+    // importing it through a data URL also avoids a second rewrite pass that
+    // breaks Emscripten's Function.prototype.toString()/cwrap parsing.
+    scramjetConfig: {
+      siteFlags: {
+        "^(?:https?://gn-math\\.github\\.io/|blob:https://gn-math\\.github\\.io/)": {
+          disableComputedWrap: true,
+          encapsulateWorkers: false
+        }
+      }
     }
   });
   report("Initializing relay controller…", onStage);

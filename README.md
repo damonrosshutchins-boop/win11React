@@ -88,7 +88,7 @@ Miniplay, still fail through a proxy because they only run on their own host.
 
 A Store app named **Games** (`src/containers/applications/apps/assets/store-extra.json`)
 opens `public/search/games.html`, a local launcher for the playable browser
-builds from the
+builds from [GN-Math](https://gn-math.dev/games.html), the
 [Ultimate Catalog of Web Game Ports](https://github.com/Carter54git/Ultimate-Catalog-Of-Web-Game-Ports)
 and [DuckMath](https://github.com/gabadagabadgoo/duckmath.github.io).
 Every game opens through `public/search/player.html` inside the Games window,
@@ -99,13 +99,23 @@ and Wisp relay as the other Store games and no Cloudflare Worker relay is used.
 The launcher list is generated into `public/search/games-catalog.js` by
 `scripts/update-games-catalog.mjs` (or `npm run games:catalog`). The generator
 keeps only entries that have a playable link, removes adult, NSFW, furry and
-femboy entries, removes links hosted on Worker test domains, and checks every
-remaining link live. Dead links are replaced with the current
-`gn-math.github.io/html/` game page when GN-Math has a matching game; otherwise
-they are removed (or the dead duplicate is dropped when a live entry for the
-same game already exists). GN-Math's slow `gn-math.dev/?id=` wrapper links and
-retired `gn-math.github.io/web-port/` links are rewritten to the direct GN-Math
-hosted game pages. For DuckMath it
+femboy entries (including GN-Math author links), removes links hosted on Worker
+test domains, and checks every remaining link live. Dead links are replaced
+with the current `gn-math.github.io/html/` game page when GN-Math has a matching
+game; otherwise they are removed (or the dead duplicate is dropped when a live
+entry for the same game already exists). GN-Math's slow `gn-math.dev/?id=`
+wrapper links and retired `gn-math.github.io/web-port/` links are rewritten to
+the direct GN-Math hosted game pages. Every allowed game in GN-Math's
+`games.html` list is added to the catalog: games not already present from
+another source get a `GN-Math` entry when their `gn-math.github.io/html/` page
+is live. The search service worker
+(`public/search/sw.js`) removes GN-Math's injected `<script data-r="...">` ad
+wrapper and the external Google tag loader from proxied GN-Math game pages, and
+its ad host list refuses the wrapper's ad and tracker hosts. It also gives
+EmulatorJS worker scripts the isolation header they need, returns bodyless
+HEAD replies, uses the Epoxy engine for HEAD checks, and turns off computed
+property wrapping on GN-Math so EmulatorJS cores decompress at normal speed.
+For DuckMath it
 rewrites the retired `maddox05.github.io/basic-ruffle-player` base to DuckMath's
 current `classroomlesson.github.io/basic-ruffle-player` mirror (the relay cannot
 reach `db.duckmath.org`), points retired or slow links at their live pages
@@ -113,9 +123,13 @@ reach `db.duckmath.org`), points retired or slow links at their live pages
 and Paper Minecraft), and skips `Sh3llSh0ck` because `eggshock.net` no longer
 serves a game. The generator also checks that the DuckMath README and
 `backup_classes.json` list the same games. Each entry records its source
-(`Ultimate Catalog` or `DuckMath`); cards show it and search includes it. It
-currently lists 803 games: 552 from the Ultimate Catalog and 251 from DuckMath.
-Source-only catalog entries without a playable build are not listed.
+(`GN-Math`, `Ultimate Catalog` or `DuckMath`); cards show it and search includes
+it. It currently lists 1,540 games: 766 from GN-Math, 523 from the Ultimate
+Catalog and 251 from DuckMath. The list includes all 881 unique allowed GN-Math
+game pages (766 GN-Math entries plus 115 already present from the Ultimate
+Catalog); GN-Math entries tagged as tools (soundboard, code editor, chat bot,
+comments board and standalone emulators) are skipped because they are not
+games. Source-only catalog entries without a playable build are not listed.
 
 #### Spotify app (this fork)
 
