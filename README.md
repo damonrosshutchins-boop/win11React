@@ -81,7 +81,14 @@ cannot register there. Games on raw.githack are opened with iframe navigation
 headers, so raw.githack serves the game page instead of its external content
 notice. Eggs for Bart sets its asset base to jsDelivr, whose 50 MB package
 limit refuses some files from that repository; the proxy transport loads those
-jsDelivr paths from the same raw.githack repository instead.
+jsDelivr paths from the same raw.githack repository instead. Retrora's browser
+play page opens as the Fortnite Store game: for the Store URL with Retrora's
+built-in guest test profile (`?auth=0`), the search worker marks and patches
+the rewritten frontend import so the proxied page counts as local and defaults
+a fresh profile to offline mode. The Store entry then opens directly to the
+Season 1 modes screen and Battle Royale lobby without a Retrora login. Loading
+a match downloads the game's world bundle through the relay and can be slow on
+the first try. Other Retrora pages keep the normal portal redirect.
 Games with a domain lock in their code, such as the X Trench Run embed on
 Miniplay, still fail through a proxy because they only run on their own host.
 

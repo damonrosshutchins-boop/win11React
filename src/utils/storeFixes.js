@@ -50,6 +50,47 @@ const urlHost = (url) => {
   }
 };
 
+// The Store entry for Fortnite is the renamed Retrora game. Installed copies
+// made before the rename keep the old name, icon and landing URL, so upgrade
+// them (and the desktop/taskbar name lists) to the Fortnite identity.
+const FORTNITE_APP =
+  (storeextra || []).find(
+    (app) =>
+      app &&
+      app.name === "Fortnite" &&
+      app.type === "game" &&
+      app.data &&
+      urlHost(app.data.url) === "retrora.org",
+  ) || null;
+
+const isLegacyRetrora = (app) => {
+  if (!FORTNITE_APP || !app || app.name === FORTNITE_APP.name) return false;
+  const host = urlHost(app.data && app.data.url);
+  return (
+    app.name === "Retrora" ||
+    String(app.icon || "").includes("retrora.org") ||
+    host === "retrora.org" ||
+    host === "www.retrora.org"
+  );
+};
+
+// Desktop, taskbar, pinned and recent lists store app names, not objects, so
+// they need the same rename when an installed Retrora copy is migrated.
+const renameStoredList = (key) => {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return;
+    const list = JSON.parse(raw);
+    if (!Array.isArray(list) || !list.includes("Retrora")) return;
+    const next = [];
+    for (const name of list) {
+      const value = name === "Retrora" ? FORTNITE_APP.name : name;
+      if (!next.includes(value)) next.push(value);
+    }
+    localStorage.setItem(key, JSON.stringify(next));
+  } catch (e) {}
+};
+
 const isDeadHost = (url) => {
   const host = urlHost(url);
   return (
@@ -145,12 +186,32 @@ export const fixStoreApp = (app) => {
 // proxy player, so saved games keep working and point at their own site.
 export const fixInstalledApps = (installed) => {
   let changed = false;
+  let renamed = false;
   const fixed = installed.map((app) => {
-    const next = fixStoreApp(app);
+    let next = fixStoreApp(app);
+    if (isLegacyRetrora(next)) {
+      renamed = true;
+      next = {
+        ...next,
+        name: FORTNITE_APP.name,
+        icon: FORTNITE_APP.icon,
+        gameProxy: next.data && next.data.type === "IFrame" ? true : next.gameProxy,
+        data: {
+          ...next.data,
+          url: FORTNITE_APP.data.url,
+          desc: FORTNITE_APP.data.desc,
+          feat: FORTNITE_APP.data.feat,
+        },
+      };
+      delete next.gameRelay;
+    }
     if (next !== app) changed = true;
     return next;
   });
   if (changed) localStorage.setItem("installed", JSON.stringify(fixed));
+  if (renamed)
+    for (const key of ["desktop", "taskbar", "pinned", "recent"])
+      renameStoredList(key);
   return fixed;
 };
 

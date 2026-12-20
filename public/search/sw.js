@@ -116,6 +116,51 @@
       .replace(/<script\b[^>]*\bdata-r\s*=\s*(?:"[^"]*"|'[^']*'|)[^>]*>[\s\S]*?<\/script>/gi, "")
       .replace(/<script\b[^>]*\bsrc\s*=\s*(?:"[^"]*googletagmanager\.com\/gtag\/js[^"]*"|'[^']*googletagmanager\.com\/gtag\/js[^']*')[^>]*>\s*<\/script>/gi, "");
   }
+  // Retrora's browser play page has a built-in local test profile (?auth=0)
+  // that skips its account portal without a Retrora login. The proxy serves
+  // the page as retrora.org, so its isLocal() check fails and the page
+  // redirects to /portal/. Only the Store launch URL with auth=0 asks for the
+  // guest profile: its play document gets a marker on the rewritten
+  // frontend.js import, and only that marked script is patched, so opening
+  // Retrora normally through the proxy keeps the portal login redirect. The
+  // marked page also defaults a fresh profile to offline mode, so the guest
+  // starts in the offline Battle Royale lobby.
+  const RETRORA_HOST = "retrora.org";
+  const RETRORA_MARK = "seuss_retrora";
+  function patchRetroraPage(html, page) {
+    if (page.hostname.toLowerCase() !== RETRORA_HOST || !/^\/play\//i.test(page.pathname)) return html;
+    if (page.searchParams.get("auth") !== "0") return html;
+    const hook = /(retrora\.org%2Fplay%2Ffrontend\.js)(%3F[^"?#\s<]*)?/gi;
+    let patched = html.replace(hook, (match, base, query) => {
+      if (new RegExp("%26" + RETRORA_MARK + "%3D", "i").test(query || "")) return match;
+      return base + (query ? query + "%26" + RETRORA_MARK + "%3D1" : "%3F" + RETRORA_MARK + "%3D1");
+    });
+    if (patched === html) console.warn("[Seuss proxy] Retrora frontend hook not found; the play page may redirect to login");
+    const offline = /offline:\s*saved\.offline === true/;
+    if (offline.test(patched)) patched = patched.replace(offline, "offline: saved.offline !== false");
+    else console.warn("[Seuss proxy] Retrora offline default not found; offline mode may need to be picked in settings");
+    return patched;
+  }
+  async function patchRetroraScript(event, response) {
+    if (!response || !response.body) return response;
+    const page = encodedTarget(event.request.url);
+    if (!page || page.hostname.toLowerCase() !== RETRORA_HOST || page.pathname !== "/play/frontend.js" ||
+      page.searchParams.get(RETRORA_MARK) !== "1") return response;
+    if (!/javascript/i.test(response.headers.get("content-type") || "")) return response;
+    const js = await response.clone().text();
+    const patched = js.replace(
+      /export function isLocal\(\)[^{]*\{\s*return \$scramjet\$wrap\(location\)\.hostname === "127\.0\.0\.1"\s*\|\|\s*\$scramjet\$wrap\(location\)\.hostname === "localhost";\s*\}/,
+      "export function isLocal() { return true; }"
+    );
+    if (patched === js) {
+      console.warn("[Seuss proxy] Retrora local hook not found; the play page may redirect to login");
+      return response;
+    }
+    const headers = new Headers(response.headers);
+    headers.delete("content-length");
+    headers.delete("content-encoding");
+    return new Response(patched, { status: response.status, statusText: response.statusText, headers });
+  }
   // Read the routed document through a clone so an untouched page keeps its
   // original body; only a page whose base or loader hook actually moved is rebuilt.
   async function rewriteBase(event, response) {
@@ -124,7 +169,7 @@
     const page = encodedTarget(event.request.url);
     if (!page) return response;
     const html = await response.clone().text();
-    const patched = patchGnMathPage(patchCrackPage(resolveBase(stripIntegrity(html), page), page), page);
+    const patched = patchRetroraPage(patchGnMathPage(patchCrackPage(resolveBase(stripIntegrity(html), page), page), page), page);
     if (patched === html) return response;
     const headers = new Headers(response.headers);
     // The body was decoded to text, so the encoded length no longer applies.
@@ -353,6 +398,11 @@
       }
     } catch (error) {
       console.warn("[Seuss proxy] Worker header fix skipped:", error);
+    }
+    try {
+      response = await patchRetroraScript(event, response);
+    } catch (error) {
+      console.warn("[Seuss proxy] Retrora script patch skipped:", error);
     }
     try {
       response = await rewriteBase(event, response);

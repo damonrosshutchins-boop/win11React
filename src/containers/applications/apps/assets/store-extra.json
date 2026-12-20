@@ -1,13 +1,13 @@
 [
   {
-    "name": "Retrora",
-    "icon": "https://retrora.org/og-image.png",
+    "name": "Fortnite",
+    "icon": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/fortnite-icon.png",
     "type": "game",
     "data": {
       "type": "IFrame",
-      "url": "https://retrora.org/",
-      "desc": "Retrora is a launcher and server for early Fortnite and Roblox.\nSign in, reach the lobby, open the Locker, buy V-Bucks and load into a match. Servers are in Europe.",
-      "feat": "OG Fortnite and Roblox\nLocker, shop and battle pass\nServers in Europe"
+      "url": "https://retrora.org/play/?release=1.8.1&auth=0&match=off",
+      "desc": "Fortnite Season 1 (1.8.1) in your browser, powered by Retrora. It opens directly in the app through the proxy player with a guest profile and offline mode selected.\nChoose Battle Royale to enter the Season 1 lobby. Loading a match downloads large world files through the relay, so the first load can take a long time. Save the World is not playable in the browser yet.",
+      "feat": "Fortnite Season 1 (1.8.1) in the browser\nOpens directly to an offline Battle Royale lobby\nGuest profile through the proxy player"
     }
   },
   {
