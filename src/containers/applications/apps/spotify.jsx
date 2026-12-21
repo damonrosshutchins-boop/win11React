@@ -4,12 +4,12 @@ import { ToolBar } from "../../../utils/general";
 
 import "./assets/spotify.scss";
 
-// Spotify is a self-contained web player bundled under public/spotify.
-// It plays 30-second Apple Music previews, or full songs with a Spotify login.
-// The encrypted-media permission lets Spotify's web player code play songs.
+// Spotify opens the real web player (open.spotify.com) through the Seuss proxy
+// in a full-window frame. The proxy worker blocks Spotify's ad hosts and
+// ad-audio paths before requests reach the relay (see public/search/sw.js).
 // Closing this window (or shutting down the PC) removes the player frame,
 // which stops the music.
-const SPOTIFY_PAGE = `${import.meta.env.BASE_URL}spotify/index.html`;
+const SPOTIFY_PAGE = `${import.meta.env.BASE_URL}search/spotify.html`;
 
 export const Spotify = () => {
   const wnapp = useSelector((state) => state.apps.spotify);
@@ -41,10 +41,10 @@ export const Spotify = () => {
           <div className="restWindow flex-grow flex flex-col">
             <div className="flex-grow overflow-hidden">
               <iframe
-                id="spotifyClone"
+                id="spotifyFrame"
                 title="Spotify"
                 src={SPOTIFY_PAGE}
-                allow="autoplay; encrypted-media"
+                allow="autoplay; encrypted-media; fullscreen; picture-in-picture; clipboard-write"
                 className="w-full h-full"
                 frameBorder="0"
               ></iframe>

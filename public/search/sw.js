@@ -66,6 +66,58 @@
     const host = target.hostname.toLowerCase();
     return AD_HOSTS.test(host) ? host : null;
   }
+  // Spotify's free web player serves ads from its own hosts and CDNs, which the
+  // general list above does not cover. Block Spotify's first-party ad and
+  // tracking hosts and the ad-audio paths used by uBlock Origin's Spotify
+  // filters. A blocked audio request gets a silent 1-second MP4 (the same idea
+  // as uBlock Origin's noop-1s.mp4 redirect) and any other blocked request gets
+  // an empty 200, so the player moves on instead of stalling on a failed ad.
+  const SPOTIFY_AD_HOSTS = /^(?:(?:audio-ads|ads-akp|ads-fa|adstudio|adeventtracker|pixel|pixel-static|aet)\.spotify\.com|(?:ads-fa|mp3ad|adstudio-assets)\.scdn\.co|adstudio-assets\.spotifycdn\.com)$/;
+  // One second of silent AAC audio in an MP4 container.
+  const SILENT_MP4_B64 = "AAAAHGZ0eXBpc29tAAACAGlzb21pc28ybXA0MQAAA7ttb292AAAAbG12aGQAAAAAAAAAAAAAAAAAAKxEAACsRAABAAABAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAAC5XRyYWsAAABcdGtoZAAAAAMAAAAAAAAAAAAAAAEAAAAAAACsRAAAAAAAAAAAAAAAAQEAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAACRlZHRzAAAAHGVsc3QAAAAAAAAAAQAArEQAAAQAAAEAAAAAAl1tZGlhAAAAIG1kaGQAAAAAAAAAAAAAAAAAAKxEAAC0AFXEAAAAAAAtaGRscgAAAAAAAAAAc291bgAAAAAAAAAAAAAAAFNvdW5kSGFuZGxlcgAAAAIIbWluZgAAABBzbWhkAAAAAAAAAAAAAAAkZGluZgAAABxkcmVmAAAAAAAAAAEAAAAMdXJsIAAAAAEAAAHMc3RibAAAAH5zdHNkAAAAAAAAAAEAAABubXA0YQAAAAAAAAABAAAAAAAAAAAAAQAQAAAAAKxEAAAAAAA2ZXNkcwAAAAADgICAJQABAASAgIAXQBUAAAAAAF3AAAAF5AWAgIAFEghW5QAGgICAAQIAAAAUYnRydAAAAAAAAF3AAAAF5AAAABhzdHRzAAAAAAAAAAEAAAAtAAAEAAAAABxzdHNjAAAAAAAAAAEAAAABAAAALQAAAAEAAADIc3RzegAAAAAAAAAAAAAALQAAABUAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAABRzdGNvAAAAAAAAAAEAAAPnAAAAGnNncGQBAAAAcm9sbAAAAAIAAAAB//8AAAAcc2JncAAAAAByb2xsAAAAAQAAAC0AAAABAAAAYnVkdGEAAABabWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAbWRpcmFwcGwAAAAAAAAAAAAAAAAtaWxzdAAAACWpdG9vAAAAHWRhdGEAAAABAAAAAExhdmY2My4xNi4xMDAAAAAIZnJlZQAAAM1tZGF03gIATGF2YzYzLjI0LjEwMAAAAEAOAAAgBwAAIAcAACAHAAAgBwAAIAcAACAHAAAgBwAAIAcAACAHAAAgBwAAIAcAACAHAAAgBwAAIAcAACAHAAAgBwAAIAcAACAHAAAgBwAAIAcAACAHAAAgBwAAIAcAACAHAAAgBwAAIAcAACAHAAAgBwAAIAcAACAHAAAgBwAAIAcAACAHAAAgBwAAIAcAACAHAAAgBwAAIAcAACAHAAAgBwAAIAcAACAHAAAgBwAAIAc=";
+  let silentMp4 = null;
+  function silentMp4Bytes() {
+    if (!silentMp4) {
+      const raw = atob(SILENT_MP4_B64);
+      silentMp4 = new Uint8Array(raw.length);
+      for (let i = 0; i < raw.length; i++) silentMp4[i] = raw.charCodeAt(i);
+    }
+    return silentMp4;
+  }
+  function isSpotifyAdAudio(target) {
+    const host = target.hostname.toLowerCase();
+    const path = target.pathname;
+    if (host === "adstudio-assets.scdn.co" || host === "adstudio-assets.spotifycdn.com")
+      return /^\/audio\//i.test(path);
+    if (host === "scdn.co" || host.endsWith(".scdn.co")) return /^\/(?:mp3|mp3-ad)\//i.test(path);
+    return false;
+  }
+  function spotifyAdResponse(request) {
+    const target = encodedTarget(request.url);
+    if (!target) return null;
+    const host = target.hostname.toLowerCase();
+    const adHost = SPOTIFY_AD_HOSTS.test(host);
+    const adAudio = isSpotifyAdAudio(target);
+    if (!adHost && !adAudio) return null;
+    // Every method is answered here, so tracking beacons sent with POST or
+    // sendBeacon never reach the relay either.
+    console.info("[Seuss ad block]", request.method, host + target.pathname);
+    const dest = request.destination || "";
+    const media = adAudio || dest === "audio" || dest === "video" || request.headers.has("range");
+    if (media && request.method === "GET") {
+      const body = silentMp4Bytes();
+      return new Response(body, {
+        status: 200,
+        headers: { "content-type": "audio/mp4", "cache-control": "no-store" }
+      });
+    }
+    // Empty 200: no visible network error, and nothing for a script, beacon,
+    // XHR or prefetch to act on. HEAD replies carry no body automatically.
+    return new Response(null, {
+      status: 200,
+      headers: { "content-type": "text/plain", "cache-control": "no-store" }
+    });
+  }
   // A page that ships <base href="./"> resolves its build files against this
   // worker's flat routing prefix instead of its own folder, so a port that
   // stitches split parts 404s every one of them. The base only tells the page
@@ -795,7 +847,8 @@ patchBindGroup(window.GPUComputePassEncoder&&window.GPUComputePassEncoder.protot
       return page.pathname === root.pathname ||
         page.pathname === root.pathname + "index.html" ||
         page.pathname === root.pathname + "games.html" ||
-        page.pathname === root.pathname + "player.html";
+        page.pathname === root.pathname + "player.html" ||
+        page.pathname === root.pathname + "spotify.html";
     } catch {
       return false;
     }
@@ -861,6 +914,11 @@ patchBindGroup(window.GPUComputePassEncoder&&window.GPUComputePassEncoder.protot
           status: 204,
           headers: { "x-seuss-route-check": "1", "cache-control": "no-store" }
         }));
+        return;
+      }
+      const spotifyAd = spotifyAdResponse(event.request);
+      if (spotifyAd) {
+        event.respondWith(spotifyAd);
         return;
       }
       const blocked = blockedHost(event.request);

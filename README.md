@@ -159,21 +159,20 @@ games. Source-only catalog entries without a playable build are not listed.
 
 #### Spotify app (this fork)
 
-The built-in **Spotify** app (`public/spotify/`) is a Spotify-style web player
-with working search and playback. It uses the public Apple Music catalog through
-the iTunes Search API (`https://itunes.apple.com/search`, no key or login) and
-plays each song's official 30-second preview in an HTML `<audio>` element.
+The built-in **Spotify** app opens the real Spotify web player
+(`https://open.spotify.com/`) through the same Seuss proxy (Scramjet + Wisp
+relay) as the Browser app. `public/search/spotify.html` loads the page in a
+full-window frame, and `spotify.jsx` shows that frame in the Spotify window.
 
-- Search songs or artists from the top bar. Results show cover art, artist,
-album and duration.
-- Home has artist mixes and Browse tiles that start searches for popular artists
-and genres.
-- The player has play/pause, previous/next, shuffle, repeat, seek, volume and
-Liked Songs. Liked songs, recent tracks and volume are saved in `localStorage`.
-- `spotify.jsx` opens the player in an iframe with `allow="autoplay"`.
+- Sign in with a Spotify account inside the page.
+- The search worker (`public/search/sw.js`) blocks Spotify's first-party ad and
+tracking hosts and its known ad-audio paths before a request reaches the relay.
+Blocked audio gets a silent 1-second clip, so playback can continue past it.
+- Ads are blocked at the network level only. Spotify can change how it serves
+ads, and a free account may still show ad placeholders or ad-block notices.
 
-The previous static SpotifyClone demo was removed because it had no working
-search or audio.
+The earlier self-contained player under `public/spotify/` (Apple Music previews
+and Spotify-login playback) was removed in favour of the proxied web player.
 
 ![Home](./public/img/home.jpg)
 

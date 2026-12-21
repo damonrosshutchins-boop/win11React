@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<!-- Spotify app frame for win11React. It opens the real Spotify web player
+     (https://open.spotify.com/) through the same Scramjet + Wisp proxy as Seuss
+     Search (search-client.js), with no browser bar. The search worker
+     (sw.js) blocks Spotify's ad hosts and ad-audio paths before a request
+     reaches the relay. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spotify</title>
+<meta name="theme-color" content="#121212">
+<meta name="referrer" content="no-referrer">
+<style>
+  :root{color-scheme:dark}
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{overflow:hidden;background:#121212;color:#fff;
+    font:13px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  #frame{position:absolute;inset:0;width:100%;height:100%;border:0;background:#121212}
+  #err{position:absolute;inset:0;z-index:3;display:flex;align-items:center;justify-content:center;
+    padding:24px;background:rgba(18,18,18,.94)}
+  #err[hidden]{display:none}
+  #errCard{max-width:440px;padding:20px 22px;border:1px solid #2a2a2a;border-radius:12px;
+    background:#181818;box-shadow:0 12px 40px rgba(0,0,0,.6)}
+  #errCard h1{margin:0 0 8px;font-size:16px;font-weight:700;color:#fff}
+  #errText{margin:0 0 14px;color:#b3b3b3;overflow-wrap:anywhere}
+  #retry{padding:8px 18px;border:0;border-radius:999px;background:#1ed760;color:#000;
+    font:inherit;font-weight:700;cursor:pointer}
+  #retry:hover{background:#3be477}
+</style>
+</head>
+<body>
+<!-- No sandbox: the proxied page is served from this origin, so a sandbox is
+     not an isolation boundary. The permissions serve Spotify's login, playback
+     and sharing controls. -->
+<iframe id="frame" title="Spotify"
+  allow="clipboard-write; autoplay; fullscreen; encrypted-media; picture-in-picture"
+  referrerpolicy="no-referrer"></iframe>
+<div id="err" hidden role="alert">
+  <div id="errCard">
+    <h1>Spotify did not load</h1>
+    <p id="errText"></p>
+    <button type="button" id="retry">↻ Try again</button>
+  </div>
+</div>
+<script type="module">
+import { browse, explainFailure, isTransientFailure } from "./search-client.js?v=41";
+
+const SPOTIFY_URL = "https://open.spotify.com/";
+const SPOTIFY_TARGET = new URL(SPOTIFY_URL);
+const frame = document.getElementById("frame");
+const errEl = document.getElementById("err");
+const errText = document.getElementById("errText");
+const retryBtn = document.getElementById("retry");
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function hideError() {
+  errEl.hidden = true;
+  errText.textContent = "";
+}
+
+function showError(message) {
+  errText.textContent = message;
+  errEl.hidden = false;
+}
+
+let token = 0;
+
+async function open() {
+  const mine = ++token;
+  hideError();
+  retryBtn.hidden = false;
+  if (navigator.onLine === false) {
+    showError("This device is offline. Reconnect to the internet and try again.");
+    return;
+  }
+  try {
+    let result = null;
+    // There is no status bar here, so the relay progress text is ignored.
+    const ignoreStage = () => {};
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        result = await browse(frame, SPOTIFY_URL, ignoreStage, () => mine === token);
+        break;
+      } catch (error) {
+        if (mine !== token) return;
+        if (attempt === 0 && isTransientFailure(error)) {
+          await sleep(700);
+          if (mine !== token) return;
+          continue;
+        }
+        throw error;
+      }
+    }
+    if (!result) throw new Error("The relay did not start.");
+  } catch (error) {
+    if (mine !== token) return;
+    console.error(error);
+    // Relay and engine settings live in the Browser app's Seuss Search page.
+    const reason = explainFailure(error, SPOTIFY_TARGET).replace(
+      /Settings/g,
+      "the Browser app's Seuss Search settings",
+    );
+    showError("Could not open Spotify: " + reason);
+  }
+}
+
+retryBtn.addEventListener("click", () => open());
+open();
+</script>
+</body>
+</html>
