@@ -139,6 +139,7 @@
       "type": "IFrame",
       "url": "https://damonrosshutchins-boop.github.io/Global-Strike/",
       "allowGamePermissions": true,
+      "framePage": "global-strike.html",
       "desc": "Counter-Strike 1.6 in your browser, built on the Xash3D FWGS engine. The game opens directly in its own Store window.\nClick Offline, pick a map, your side (Terrorist, Counter-Terrorist or Auto) and a mode (Classic, Quick Match or Hardcore), then click Launch Match to play against bots. Go Fullscreen and Play in Window open the standard game menu instead.\nThe first load downloads about 222 MB of game data and caches it for later visits. This static build has no online multiplayer; it runs offline matches on 25 maps.",
       "feat": "Counter-Strike 1.6 in the browser\nOffline matches against bots on 25 maps\nFullscreen and windowed play"
     }

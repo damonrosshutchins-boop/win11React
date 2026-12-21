@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>cs 1.6</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #0b0f0c; color: #e9e6da; }
+    #gs-status {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+      padding: 24px;
+      box-sizing: border-box;
+      text-align: center;
+      font: 15px "Segoe UI", Tahoma, Arial, sans-serif;
+    }
+    #gs-status button {
+      padding: 8px 18px;
+      font: inherit;
+      color: #16130a;
+      background: #ffc400;
+      border: 0;
+      border-radius: 3px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div id="gs-status" role="status">Loading Counter-Strike 1.6...</div>
+  <script>
+    // The desktop is cross-origin isolated, so every frame it embeds must send
+    // COEP. GitHub Pages sends no COEP header for the game's own site path, so
+    // a direct frame of Global-Strike is blocked. This page lives in the app's
+    // service worker scope and gets the isolation headers from it, then loads
+    // the game document into this same page with a base URL for the game files.
+    (function () {
+      var GAME_URL = "https://damonrosshutchins-boop.github.io/Global-Strike/";
+      var status = document.getElementById("gs-status");
+
+      function showError() {
+        status.textContent = "";
+        status.append("Could not load the game. Check your connection and try again. ");
+        var retry = document.createElement("button");
+        retry.type = "button";
+        retry.textContent = "Try again";
+        retry.addEventListener("click", function () { location.reload(); });
+        status.append(retry);
+      }
+
+      fetch(GAME_URL + "index.html", { cache: "no-store" })
+        .then(function (res) {
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          return res.text();
+        })
+        .then(function (html) {
+          if (!/<head[^>]*>/i.test(html)) throw new Error("Unexpected game page");
+          html = html.replace(/<head([^>]*)>/i, '<head$1><base href="' + GAME_URL + '">');
+          document.open();
+          document.write(html);
+          document.close();
+        })
+        .catch(function (err) {
+          console.error("cs 1.6 loader:", err);
+          showError();
+        });
+    })();
+  </script>
+</body>
+</html>

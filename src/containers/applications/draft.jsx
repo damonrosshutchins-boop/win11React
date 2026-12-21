@@ -12,7 +12,16 @@ export const IFrame = (props) => {
   // their URL directly.
   var proxied = wnapp.gameProxy === true;
   var allowGame = proxied || data.allowGamePermissions === true;
-  var src = proxied ? gamePlayerUrl(data.url) : data.url;
+  var base = import.meta.env.BASE_URL || "/";
+  // Store games load through the proxy player unless the entry names a local
+  // frame page. A direct game needs that page when its own site cannot be
+  // framed under the desktop's cross-origin isolation, such as a game hosted
+  // on this same site outside the service worker scope.
+  var src = proxied
+    ? gamePlayerUrl(data.url)
+    : data.framePage
+      ? base + data.framePage
+      : data.url;
   // Under the app's credentialless COEP, a cross-origin Store app iframe must
   // opt into a credentialless context to load. Same-origin pages and proxied
   // players keep the normal context so Blender can inherit isolation.
