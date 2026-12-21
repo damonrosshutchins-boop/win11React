@@ -33,6 +33,14 @@ const STORE_URL_FIXES = {
 // the scheme or a trailing slash.
 const RELAY_GAME_KEYS = new Set();
 
+// Games that open as a plain Store iframe instead of the proxy player. The
+// proxy refuses to fetch a URL on its own origin, so a game hosted on the same
+// GitHub Pages site fails through the player; this static game allows framing
+// and runs directly. Keyed by host + path, without the scheme or a trailing slash.
+const DIRECT_GAME_KEYS = new Set([
+  "damonrosshutchins-boop.github.io/global-strike",
+]);
+
 const urlKey = (url) => {
   try {
     const parsed = new URL(normalizeGameUrl(url).trim());
@@ -136,7 +144,7 @@ export const learnStoreGames = (apps) => learnGames(apps);
 
 // Point dead store links at a working host, drop dead gallery images and mark
 // Store games for the proxy player (or the relay for the few exceptions).
-// Other Store apps stay direct.
+// Direct games and other Store apps stay on their own URL.
 export const fixStoreApp = (app) => {
   const data = app && app.data;
   if (!data) return app;
@@ -154,7 +162,11 @@ export const fixStoreApp = (app) => {
     app.gameProxy === true ||
     app.gameRelay === true ||
     (data.type === "IFrame" && GAME_URL_KEYS.has(urlKey(original)));
-  const gameProxy = isGame && data.type === "IFrame";
+  const directGame =
+    isGame &&
+    data.type === "IFrame" &&
+    DIRECT_GAME_KEYS.has(urlKey(original));
+  const gameProxy = isGame && data.type === "IFrame" && !directGame;
   const relayGame = gameProxy && RELAY_GAME_KEYS.has(urlKey(original));
   if (relayGame) {
     url = gameRelayUrl(original);
@@ -163,6 +175,7 @@ export const fixStoreApp = (app) => {
   const wanted = relayGame ? "gameRelay" : gameProxy ? "gameProxy" : null;
   const other = relayGame ? "gameProxy" : "gameRelay";
   if (wanted && (app[wanted] !== true || other in app)) changed = true;
+  if (directGame && ("gameProxy" in app || "gameRelay" in app)) changed = true;
 
   if (Array.isArray(gallery)) {
     const liveGallery = gallery.filter((x) => !isDeadHost(x));
