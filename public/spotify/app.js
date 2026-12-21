@@ -127,6 +127,7 @@
   var sdkAnchor = { at: 0, pos: 0 };
   var lastSdkUri = "";
   var setupReturnFocus = null;
+  var resumeAfterShow = false;
 
   function $(id) {
     return document.getElementById(id);
@@ -1017,6 +1018,36 @@
     if (state.duration > 0) cur = Math.min(cur, state.duration);
     state.currentTime = cur;
     updateProgressUI();
+  }
+
+  function onPageHide() {
+    // The app window closed, or the page is going away. Stop the music now.
+    resumeAfterShow = fullMode() && !!player;
+    stopPreviewAudio();
+    state.playing = false;
+    if (player) safeCall(player, "pause");
+    teardownPlayer();
+    if (auth.sdk !== "error") auth.sdk = "off";
+    auth.deviceId = "";
+  }
+
+  function onPageShow(event) {
+    if (!event || !event.persisted) return;
+    // The page came back from the browser cache with the player shut down.
+    // Clear the old song, then start the player again if full songs were on.
+    var wasFull = resumeAfterShow;
+    resumeAfterShow = false;
+    stopPreviewAudio();
+    state.queue = [];
+    state.index = -1;
+    state.current = null;
+    state.currentTime = 0;
+    state.duration = 0;
+    state.playing = false;
+    state.context = "";
+    updateAuthUI();
+    renderAll();
+    if (wasFull && loggedIn()) startSession();
   }
 
   function syncSpotifyOptions() {
@@ -2380,6 +2411,8 @@
     });
     bindEvents();
     bindAudioEvents();
+    window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("pageshow", onPageShow);
     applyVolume();
     state.view = "home";
 

@@ -1,16 +1,21 @@
 import React from "react";
 import { useSelector } from "react-redux";
-import { ToolBar, LazyComponent } from "../../../utils/general";
+import { ToolBar } from "../../../utils/general";
 
 import "./assets/spotify.scss";
 
 // Spotify is a self-contained web player bundled under public/spotify.
 // It plays 30-second Apple Music previews, or full songs with a Spotify login.
 // The encrypted-media permission lets Spotify's web player code play songs.
+// Closing this window (or shutting down the PC) removes the player frame,
+// which stops the music.
 const SPOTIFY_PAGE = `${import.meta.env.BASE_URL}spotify/index.html`;
 
 export const Spotify = () => {
   const wnapp = useSelector((state) => state.apps.spotify);
+  const booted = useSelector((state) => state.wallpaper.booted);
+  if (!wnapp) return null;
+  const active = !wnapp.hide && booted;
 
   return (
     <div
@@ -32,7 +37,7 @@ export const Spotify = () => {
         invert
       />
       <div className="windowScreen flex flex-col" data-dock="true">
-        <LazyComponent show={!wnapp.hide}>
+        {active ? (
           <div className="restWindow flex-grow flex flex-col">
             <div className="flex-grow overflow-hidden">
               <iframe
@@ -45,7 +50,7 @@ export const Spotify = () => {
               ></iframe>
             </div>
           </div>
-        </LazyComponent>
+        ) : null}
       </div>
     </div>
   );
