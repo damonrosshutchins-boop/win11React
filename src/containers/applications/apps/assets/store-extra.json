@@ -94,7 +94,7 @@
     "data": {
       "type": "IFrame",
       "url": "https://crack.zaddy.space/",
-      "desc": "Browser port of CRACK, the co-op incremental adventure about cracking open a giant egg. Work through the lab, break the shell and find out what waits inside.\nThe game files are very large, so wait on the loading screen until it shows Ready. The first load can take one to two minutes.",
+      "desc": "Browser port of CRACK, the co-op incremental adventure about cracking open a giant egg. Work through the lab, break the shell and find out what waits inside.\nThe game files are very large, so wait on the loading screen until it shows Ready. The first load can take one to two minutes.\nCRACK renders with Unity WebGPU, so use a recent Chrome or Edge browser with hardware acceleration turned on.",
       "feat": "Browser port of CRACK\nSolo or co-op rooms\nStreams split game files on first load"
     }
   },

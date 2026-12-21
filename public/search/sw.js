@@ -5,7 +5,7 @@
   const root = new URL("./", self.location.href);
   // Keep in sync with package.json and the page clients. Changing this import
   // makes the browser install a worker that matches the new Scramjet runtime.
-  const RUNTIME_VERSION = "2.1.2";
+  const RUNTIME_VERSION = "2.1.3";
   const controllerUrl = new URL("controller/controller.sw.js?v=" + RUNTIME_VERSION, root).href;
   let controllerLoaded = false;
   let loadFailure = null;
@@ -119,6 +119,42 @@
     "if(!a)return navigator.gpu.requestAdapter({forceFallbackAdapter:true}).catch(function(){return null;});" +
     "return a;}).then(function(a){if(!a)throw new Error(message);});" +
     "}).then(loadGame).catch(fail);";
+  // Scramjet hides navigator.serviceWorker in proxied pages, so the page never
+  // hears the byte progress messages the proxy worker sends for the split
+  // startup files and its loading screen stays on "Preparing…" for the whole
+  // download. Hand the page a message-only stand-in once the Scramjet client is
+  // ready: no register or unregister, and it forwards only the worker's
+  // crack-load-bytes progress messages. Until then hand out the real container,
+  // because the Scramjet client stores whatever it reads from navigator.
+  const CRACK_SW_SHIM =
+    "<script>(function(){try{" +
+    "var listeners=[],real=null,found=false,wired=false,shim;" +
+    "try{real=navigator.serviceWorker||null;}catch(e){}" +
+    "function locate(){" +
+    "if(found)return true;" +
+    "try{var syms=Object.getOwnPropertySymbols(document);" +
+    "for(var i=0;i<syms.length;i++)if(String(syms[i]).indexOf(\"scramjet client global\")>=0){" +
+    "var client=document[syms[i]],sw=client&&client.serviceWorker;" +
+    "if(sw&&typeof sw.addEventListener===\"function\"&&typeof sw.register===\"function\"){real=sw;found=true;}}}" +
+    "catch(e){}" +
+    "return found;" +
+    "}" +
+    "function wire(){" +
+    "if(wired||!real)return;" +
+    "wired=true;" +
+    "try{real.addEventListener(\"message\",function(event){var d=event&&event.data;" +
+    "if(!d||d.type!==\"crack-load-bytes\")return;" +
+    "for(var i=listeners.length-1;i>=0;i--)try{listeners[i]({data:d,source:shim.controller});}catch(e){}});}catch(e){}" +
+    "}" +
+    "shim={addEventListener:function(type,fn){if(type===\"message\"&&typeof fn===\"function\"&&listeners.indexOf(fn)<0){wire();listeners.push(fn);}}," +
+    "removeEventListener:function(type,fn){var i=listeners.indexOf(fn);if(i>=0)listeners.splice(i,1);}};" +
+    "Object.defineProperty(shim,\"controller\",{get:function(){try{return real?real.controller:null;}catch(e){return null;}}});" +
+    "Object.defineProperty(navigator,\"serviceWorker\",{get:function(){" +
+    "if(found||locate()){wire();return shim;}" +
+    "return real||undefined;},configurable:true});" +
+    "if(locate())wire();" +
+    "document.addEventListener(\"DOMContentLoaded\",function(){locate();wire();});" +
+    "}catch(e){}})();</script>";
   function patchCrackPage(html, page) {
     if (page.hostname.toLowerCase() !== CRACK_HOST) return html;
     if (page.pathname !== "/" && page.pathname !== "/index.html") return html;
@@ -130,12 +166,13 @@
     const start = /Promise\.resolve\(\)\.then\(\s*loadGame\s*\)\.catch\(\s*fail\s*\);?/;
     if (start.test(patched)) patched = patched.replace(start, CRACK_WEBGPU_START);
     else console.warn("[Seuss proxy] CRACK start hook not found; WebGPU check skipped");
+    const inject = CRACK_WEBGPU_HOOK + CRACK_SW_SHIM;
     const head = /<head\b[^>]*>/i.exec(patched) || /<html\b[^>]*>/i.exec(patched);
     if (head) {
       const at = head.index + head[0].length;
-      patched = patched.slice(0, at) + CRACK_WEBGPU_HOOK + patched.slice(at);
+      patched = patched.slice(0, at) + inject + patched.slice(at);
     } else {
-      patched = CRACK_WEBGPU_HOOK + patched;
+      patched = inject + patched;
     }
     return patched;
   }
@@ -533,6 +570,24 @@
     if (partial) headers.set("content-range", "bytes " + start + "-" + end + "/" + size);
     const status = partial ? 206 : 200;
     if (request.method === "HEAD") return new Response(null, { status, headers });
+    // Report startup download bytes to the game page, like the site's own
+    // parts worker does, so its loading screen shows real progress.
+    const startup = key === "Build/WebBuild.data" || key === "Build/WebBuild.wasm";
+    const reportClient = startup && request.method === "GET" && !request.headers.get("range") && event.clientId
+      ? self.clients.get(event.clientId).catch(() => null) : null;
+    const startupTotal = reportClient
+      ? (Number(manifest["Build/WebBuild.data"] && manifest["Build/WebBuild.data"].size) || 0) +
+        (Number(manifest["Build/WebBuild.wasm"] && manifest["Build/WebBuild.wasm"].size) || 0)
+      : 0;
+    let loaded = 0;
+    let reported = -1;
+    const report = () => {
+      if (!reportClient || !startupTotal) return;
+      reported = loaded;
+      const snapshot = { type: "crack-load-bytes", asset: key, loaded, size, total: startupTotal };
+      reportClient.then(client => { if (client) client.postMessage(snapshot); }).catch(() => {});
+    };
+    report();
 
     let index = Math.floor(start / CRACK_PART_BYTES);
     const last = Math.floor(end / CRACK_PART_BYTES);
@@ -554,6 +609,7 @@
             if (!reader) {
               if (index > last) {
                 closed = true;
+                report();
                 controller.close();
                 return;
               }
@@ -564,6 +620,9 @@
             }
             const { done, value } = await reader.read();
             if (done) {
+              // The page can cancel a range read mid-part (for example when the
+              // video element moves to a new range); that is not a short part.
+              if (closed) return;
               if (seen !== partSize) throw new Error("Incorrect game part size: " + parts[index]);
               reader = null;
               index++;
@@ -575,15 +634,20 @@
             const to = Math.min(value.byteLength, end - at + 1);
             if (to > from) {
               controller.enqueue(value.subarray(from, to));
+              loaded += to - from;
               if (at + to > end) {
                 closed = true;
+                report();
                 stop();
                 controller.close();
+              } else if (loaded - reported >= 1048576) {
+                report();
               }
               return;
             }
           }
         } catch (error) {
+          if (closed) return;
           closed = true;
           stop();
           console.error("[Seuss proxy] CRACK part failed:", error);
