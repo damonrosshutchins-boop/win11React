@@ -9,8 +9,8 @@
 // the limit or blocked; branch overrides are the default branches that differ
 // from main. Do not add a repository only because its directory URL returns 403:
 // jsDelivr still serves its individual files, while raw.githack answers some of
-// them with a 301 to raw.githubusercontent.com that breaks the proxied game
-// (the waycrosspublicmedia FNF mods work this way).
+// them with a 301 to raw.githubusercontent.com, which is very slow through the
+// relay (the waycrosspublicmedia FNF mods work this way).
 const JSDELIVR_OVER_LIMIT = new Set((
   "67-factory/oneshotthing 67-factory/web-ports angrybirds-s4uk/angrybirdschrome-source-html5 " +
   "blazerida/fnaf bubblfan/biologyexams bubblfan/brainrot bubblfan/cg-rip bubblfan/escape-road-3 " +
@@ -55,10 +55,12 @@ const JSDELIVR_DEFAULT_BRANCH = {
 };
 
 // Eggs for Bart is served from raw.githack, but its page sets its asset base
-// to jsDelivr. jsDelivr refuses cold files from that repository with "Package
-// size exceeded the configured limit of 50 MB", so its split game files fail
-// to load. The same repository files are on raw.githack, so send jsDelivr
-// requests for that repository to the matching raw.githack path instead.
+// to jsDelivr. jsDelivr serves that repository now, and its split game parts
+// load much faster from jsDelivr than from raw.githack, which redirects the
+// big parts to raw.githubusercontent.com (a very slow path through the free
+// relay). Keep those requests on jsDelivr. If jsDelivr refuses a cold file with
+// 403 ("Package size exceeded the configured limit of 50 MB"), the transport's
+// jsdelivrFallback below sends that request to raw.githack instead.
 export function routeTarget(remote) {
   if (!remote) return remote;
   const host = String(remote.hostname || "").toLowerCase();
@@ -70,11 +72,6 @@ export function routeTarget(remote) {
   const repoKey = repo.toLowerCase();
   try {
     const next = new URL(remote.href);
-    if (repoKey === "vanta-git/egg-fior-bart" && match[3]) {
-      next.hostname = "raw.githack.com";
-      next.pathname = "/" + repo + "/" + match[3] + (match[4] || "/");
-      return next;
-    }
     if (!JSDELIVR_OVER_LIMIT.has(repoKey)) return remote;
     let ref = match[3] || "";
     if (!ref || ref === "latest") ref = JSDELIVR_DEFAULT_BRANCH[repoKey] || "main";
@@ -88,9 +85,10 @@ export function routeTarget(remote) {
   }
 }
 
-// Fallback for a jsDelivr /gh/ URL that still returned 403 (an unknown blocked
-// user, or a repository added after the static list above). branchOverride is
-// used only when the URL has no ref or @latest, so a retry can try master.
+// Fallback for a jsDelivr /gh/ URL that returned 403 (a repository over the
+// 50 MB package limit, an unknown blocked user, or a cold file refused after
+// the static list above). branchOverride is used only when the URL has no ref
+// or @latest, so a retry can try master.
 export function jsdelivrFallback(remote, branchOverride) {
   if (!remote) return null;
   const host = String(remote.hostname || "").toLowerCase();

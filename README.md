@@ -79,9 +79,11 @@ from the parts the proxy fetches, since Scramjet
 hides `navigator.serviceWorker` inside proxied pages and the game's own worker
 cannot register there. Games on raw.githack are opened with iframe navigation
 headers, so raw.githack serves the game page instead of its external content
-notice. Eggs for Bart sets its asset base to jsDelivr, whose 50 MB package
-limit refuses some files from that repository; the proxy transport loads those
-jsDelivr paths from the same raw.githack repository instead. Retrora's browser
+notice. Eggs for Bart sets its asset base to jsDelivr, and its split game parts
+load from jsDelivr, which is much faster through the relay than raw.githack's
+redirect of the big parts to raw.githubusercontent.com; if jsDelivr refuses a
+cold file with its 50 MB package limit, the proxy transport falls back to the
+same raw.githack repository for that request. Retrora's browser
 play page opens as the Fortnite Store game: for the Store URL with Retrora's
 built-in guest test profile (`?auth=0`), the search worker marks and patches
 the rewritten frontend import so the proxied page counts as local and defaults

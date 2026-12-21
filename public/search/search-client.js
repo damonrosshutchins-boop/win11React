@@ -6,7 +6,7 @@
 // DualTransport, so a stale HTTP-cached module would break the page after this
 // release. Keep these query versions in step with the search-client import in
 // seuss-search.html.
-import { browserLikeTransport } from "./proxy-headers.js?v=9";
+import { browserLikeTransport } from "./proxy-headers.js?v=10";
 import { politeTransport } from "./proxy-politeness.js?v=3";
 import { DualTransport, classifyTransportError, transportErrorHelp } from "./proxy-fallback.js?v=6";
 const base = new URL("./", import.meta.url).pathname;

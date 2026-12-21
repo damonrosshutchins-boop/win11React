@@ -15,7 +15,7 @@
 // the connection as a proxy. A site that challenges will still challenge, and
 // the person browsing has to solve that challenge; this does not forge clearance
 // cookies or solve them.
-import { routeTarget, socketTarget, jsdelivrFallback } from "./proxy-routing.js?v=6";
+import { routeTarget, socketTarget, jsdelivrFallback } from "./proxy-routing.js?v=7";
 const DROP = new Set([
   "via", "forwarded", "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto",
   "x-real-ip", "proxy-connection", "x-proxy-id", "x-scramjet"
