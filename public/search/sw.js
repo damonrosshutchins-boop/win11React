@@ -5,7 +5,7 @@
   const root = new URL("./", self.location.href);
   // Keep in sync with package.json and the page clients. Changing this import
   // makes the browser install a worker that matches the new Scramjet runtime.
-  const RUNTIME_VERSION = "2.1.1";
+  const RUNTIME_VERSION = "2.1.2";
   const controllerUrl = new URL("controller/controller.sw.js?v=" + RUNTIME_VERSION, root).href;
   let controllerLoaded = false;
   let loadFailure = null;
@@ -98,11 +98,45 @@
   // register on the proxy origin for its own scope. The proxy worker stitches the
   // same split files below, so skip the game's service-worker loader step.
   const CRACK_HOST = "crack.zaddy.space";
+  // CRACK is a Unity WebGPU build. When the browser offers no WebGPU adapter,
+  // Unity starts a Null graphics device, downloads the whole build and shows a
+  // black screen. Give the browser a software adapter when it has one, and check
+  // for an adapter before the build starts so a clear message replaces the black
+  // screen and the large download.
+  const CRACK_WEBGPU_HOOK =
+    "<script>(function(){try{var g=navigator.gpu;" +
+    "if(!g||typeof g.requestAdapter!==\"function\"||g.__seussWebGPU)return;" +
+    "var ask=g.requestAdapter.bind(g);" +
+    "g.requestAdapter=function(o){return ask(o).then(function(a){" +
+    "if(a||(o&&o.forceFallbackAdapter))return a;" +
+    "var f={forceFallbackAdapter:true};if(o&&typeof o===\"object\")for(var k in o)if(k!==\"forceFallbackAdapter\")f[k]=o[k];" +
+    "return ask(f);});};g.__seussWebGPU=true;}catch(e){}})();</script>";
+  const CRACK_WEBGPU_START =
+    "Promise.resolve().then(function(){" +
+    "var message=\"CRACK needs WebGPU, which this browser could not provide. Turn on hardware acceleration or open CRACK in a recent Chrome or Edge window.\";" +
+    "if(!navigator.gpu)throw new Error(message);" +
+    "return navigator.gpu.requestAdapter().catch(function(){return null;}).then(function(a){" +
+    "if(!a)return navigator.gpu.requestAdapter({forceFallbackAdapter:true}).catch(function(){return null;});" +
+    "return a;}).then(function(a){if(!a)throw new Error(message);});" +
+    "}).then(loadGame).catch(fail);";
   function patchCrackPage(html, page) {
     if (page.hostname.toLowerCase() !== CRACK_HOST) return html;
     if (page.pathname !== "/" && page.pathname !== "/index.html") return html;
-    const patched = html.replace(/\.then\(\s*startSplitBuild\s*\)/, "");
-    if (patched === html) console.warn("[Seuss proxy] CRACK loader hook not found; split files may not load");
+    let patched = html.replace(/\.then\(\s*startSplitBuild\s*\)/, "");
+    if (patched === html) {
+      console.warn("[Seuss proxy] CRACK loader hook not found; split files may not load");
+      return patched;
+    }
+    const start = /Promise\.resolve\(\)\.then\(\s*loadGame\s*\)\.catch\(\s*fail\s*\);?/;
+    if (start.test(patched)) patched = patched.replace(start, CRACK_WEBGPU_START);
+    else console.warn("[Seuss proxy] CRACK start hook not found; WebGPU check skipped");
+    const head = /<head\b[^>]*>/i.exec(patched) || /<html\b[^>]*>/i.exec(patched);
+    if (head) {
+      const at = head.index + head[0].length;
+      patched = patched.slice(0, at) + CRACK_WEBGPU_HOOK + patched.slice(at);
+    } else {
+      patched = CRACK_WEBGPU_HOOK + patched;
+    }
     return patched;
   }
   // GN-Math puts an obfuscated ad wrapper (<script data-r="...">) and a
@@ -110,11 +144,27 @@
   // runs so pop-up/ad requests do not compete with the game; the game's own
   // scripts, base URL and assets stay untouched.
   const GN_MATH_HOST = "gn-math.github.io";
+  // Dynamically inserted scripts load asynchronously by default, so two scripts
+  // appended in order can run out of order when the first response is slower
+  // through the relay. Some game loaders add a runtime and then its game script
+  // without waiting; keep dynamically created scripts ordered.
+  // Games run in the player's iframe, so Keyboard.lock() always throws there
+  // (it requires a top-level window). Some engines call it without catching;
+  // return a settled promise instead so startup can continue without key lock.
+  const GN_MATH_SCRIPT_ORDER = '<script>(function(){var create=Document.prototype.createElement;Document.prototype.createElement=function(name,options){var el=create.call(this,name,options);if(String(name).toLowerCase()==="script"){try{el.async=false;}catch(e){}}return el;};try{if(window.top!==window&&navigator.keyboard&&typeof navigator.keyboard.lock==="function"){var lock=navigator.keyboard.lock.bind(navigator.keyboard);navigator.keyboard.lock=function(){try{return Promise.resolve(lock.apply(navigator.keyboard,arguments)).catch(function(){})}catch(e){return Promise.resolve()}};}}catch(e){}})();</script>';
   function patchGnMathPage(html, page) {
     if (page.hostname.toLowerCase() !== GN_MATH_HOST || !/^\/html\//i.test(page.pathname)) return html;
-    return html
+    let patched = html
       .replace(/<script\b[^>]*\bdata-r\s*=\s*(?:"[^"]*"|'[^']*'|)[^>]*>[\s\S]*?<\/script>/gi, "")
       .replace(/<script\b[^>]*\bsrc\s*=\s*(?:"[^"]*googletagmanager\.com\/gtag\/js[^"]*"|'[^']*googletagmanager\.com\/gtag\/js[^']*')[^>]*>\s*<\/script>/gi, "");
+    const head = /<head\b[^>]*>/i.exec(patched) || /<html\b[^>]*>/i.exec(patched);
+    if (head) {
+      const at = head.index + head[0].length;
+      patched = patched.slice(0, at) + GN_MATH_SCRIPT_ORDER + patched.slice(at);
+    } else {
+      patched = GN_MATH_SCRIPT_ORDER + patched;
+    }
+    return patched;
   }
   // Retrora's browser play page has a built-in local test profile (?auth=0)
   // that skips its account portal without a Retrora login. The proxy serves

@@ -6,14 +6,14 @@
 // DualTransport, so a stale HTTP-cached module would break the page after this
 // release. Keep these query versions in step with the search-client import in
 // seuss-search.html.
-import { browserLikeTransport } from "./proxy-headers.js?v=7";
+import { browserLikeTransport } from "./proxy-headers.js?v=9";
 import { politeTransport } from "./proxy-politeness.js?v=3";
 import { DualTransport, classifyTransportError, transportErrorHelp } from "./proxy-fallback.js?v=6";
 const base = new URL("./", import.meta.url).pathname;
 const asset = path => base + path;
 // Keep in sync with package.json and sw.js. Versioned runtime URLs make a
 // returning visitor fetch the matching Scramjet build instead of a cached one.
-const RUNTIME_VERSION = "2.1.1";
+const RUNTIME_VERSION = "2.1.2";
 const runtime = path => asset(path) + "?v=" + RUNTIME_VERSION;
 // A freshly updated worker has no frame routes until this page reloads. Bind
 // the page to the worker build it is actually running, once per version.
@@ -556,14 +556,27 @@ async function createController(onStage) {
     // $scramjet$prop() makes core decompression many times slower, so keep
     // computed keys direct there. Appending worker code directly instead of
     // importing it through a data URL also avoids a second rewrite pass that
-    // breaks Emscripten's Function.prototype.toString()/cwrap parsing.
+    // breaks Emscripten's Function.prototype.toString()/cwrap parsing. Game
+    // engines and their workers usually live on these static asset CDNs, not on
+    // the GN-Math page itself, so the game player applies the same flags to
+    // their code too: computed-key wrapping also breaks some Flash/Flixel and
+    // RPG Maker scripts. Keep this extra rule out of the general Search page.
     scramjetConfig: {
-      siteFlags: {
-        "^(?:https?://gn-math\\.github\\.io/|blob:https://gn-math\\.github\\.io/)": {
-          disableComputedWrap: true,
-          encapsulateWorkers: false
+      siteFlags: (() => {
+        const flags = {
+          "^(?:https?://gn-math\\.github\\.io/|blob:https://gn-math\\.github\\.io/)": {
+            disableComputedWrap: true,
+            encapsulateWorkers: false
+          }
+        };
+        if (/\/player\.html$/i.test(location.pathname)) {
+          flags["^(?:https?://(?:cdn\\.jsdelivr\\.net|gcore\\.jsdelivr\\.net|raw\\.githack\\.com|rawcdn\\.githack\\.com|raw\\.githubusercontent\\.com|cdnjs\\.cloudflare\\.com|unpkg\\.com)/)"] = {
+            disableComputedWrap: true,
+            encapsulateWorkers: false
+          };
         }
-      }
+        return flags;
+      })()
     }
   });
   report("Initializing relay controller…", onStage);
@@ -634,6 +647,16 @@ function waitForFrame(iframe, previous, ms) {
       // previous page having loaded in record time.
       if (timedOut && iframe.contentDocument === previous?.doc)
         return resolve({ status: "failed", title: state.title, text: "Navigation timed out before the page changed. The relay may be busy or unable to reach this host." });
+      // Some game pages finish their DOM and start playing while slow
+      // subresources (web fonts, music, images) keep the load event from firing
+      // past the deadline. A parsed proxied document is usable, so accept it
+      // instead of showing a load error over a game that is already starting.
+      if (timedOut && state.status === "loading") {
+        let doc = null;
+        try { doc = iframe.contentDocument; } catch { doc = null; }
+        if (doc && doc.readyState === "interactive" && doc.defaultView?.$scramjet)
+          return resolve({ status: "loaded", title: state.title, text: state.text });
+      }
       // A load event can fire for an error document before its parser reaches
       // complete. If the new document is still loading at the deadline, or its
       // content is inaccessible, that is a failed navigation, not a slow success.

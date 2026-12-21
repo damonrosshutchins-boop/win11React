@@ -15,7 +15,7 @@
 // the connection as a proxy. A site that challenges will still challenge, and
 // the person browsing has to solve that challenge; this does not forge clearance
 // cookies or solve them.
-import { routeTarget, socketTarget } from "./proxy-routing.js?v=3";
+import { routeTarget, socketTarget, jsdelivrFallback } from "./proxy-routing.js?v=6";
 const DROP = new Set([
   "via", "forwarded", "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto",
   "x-real-ip", "proxy-connection", "x-proxy-id", "x-scramjet"
@@ -110,11 +110,78 @@ function socketHeaders(headers) {
   return out;
 }
 
+function cancelBody(response) {
+  try {
+    if (response && response.body && typeof response.body.cancel === "function") {
+      response.body.cancel().catch(() => {});
+    }
+  } catch {}
+}
+
+const SAFE_REQUEST = /^(GET|HEAD)$/i;
+const REDIRECT_STATUS = new Set([301, 302, 303, 307, 308]);
+const GITHACK_HOST = /^raw(?:cdn)?\.githack\.com$/i;
+// libcurl hands back raw header pairs and a real Response has a Headers object;
+// read both shapes.
+function headerValue(response, name) {
+  const headers = response && response.headers;
+  if (!headers) return "";
+  if (typeof headers.get === "function") return headers.get(name) || "";
+  try {
+    for (const entry of headers) {
+      if (entry && String(entry[0] || "").toLowerCase() === name) return String(entry[1] ?? "");
+    }
+  } catch { /* not a header list */ }
+  return "";
+}
+// raw.githack answers a request for a large repository's file with a redirect to
+// raw.githubusercontent.com (or rawcdn.githack.com). A page or XHR that follows
+// that hop itself leaves the tunnel, so follow it here and keep the file proxied.
+function githackTarget(response, from) {
+  if (!response || !REDIRECT_STATUS.has(response.status)) return null;
+  if (!GITHACK_HOST.test(String(from && from.hostname || ""))) return null;
+  const location = headerValue(response, "location");
+  if (!location) return null;
+  try {
+    const next = new URL(location, from);
+    const host = next.hostname.toLowerCase();
+    if (host === "raw.githubusercontent.com" || host === "rawcdn.githack.com") return next;
+  } catch { /* malformed location */ }
+  return null;
+}
+
 export function browserLikeTransport(Base) {
   return class BrowserLikeTransport extends Base {
-    request(remote, method, body, headers, signal) {
+    async request(remote, method, body, headers, signal) {
+      const safe = SAFE_REQUEST.test(String(method || ""));
+      const send = url => super.request(url, method, body, requestHeaders(headers, url, method), signal);
+      // Follow raw.githack's redirect hop for safe requests.
+      const follow = async url => {
+        let response = await send(url);
+        for (let hop = 0; safe && hop < 2; hop++) {
+          const next = githackTarget(response, url);
+          if (!next) break;
+          cancelBody(response);
+          url = next;
+          response = await send(url);
+        }
+        return response;
+      };
       const target = routeTarget(remote);
-      return super.request(target, method, body, requestHeaders(headers, target, method), signal);
+      const response = await follow(target);
+      if (!safe || !response || response.status !== 403) return response;
+      const alternate = jsdelivrFallback(remote);
+      if (!alternate || alternate.href === target.href) return response;
+      cancelBody(response);
+      const alternateResponse = await follow(alternate);
+      if (alternateResponse && (alternateResponse.status === 404 || alternateResponse.status === 403)) {
+        const master = jsdelivrFallback(remote, "master");
+        if (master && master.href !== alternate.href) {
+          cancelBody(alternateResponse);
+          return follow(master);
+        }
+      }
+      return alternateResponse;
     }
     connect(url, protocols, headers, onopen, onmessage, onclose, onerror) {
       return super.connect(socketTarget(url), protocols, socketHeaders(headers), onopen, onmessage, onclose, onerror);
