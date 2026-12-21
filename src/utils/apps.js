@@ -266,13 +266,6 @@ const apps = [
     type: "app",
   },
   {
-    name: "Unescape",
-    icon: "unescape",
-    type: "action",
-    action: "EXTERNAL",
-    payload: "https://blueedge.me/unescape",
-  },
-  {
     name: "Discord",
     icon: "discord",
     type: "app",
