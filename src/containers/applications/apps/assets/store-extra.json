@@ -121,6 +121,17 @@
     }
   },
   {
+    "name": "Raft",
+    "icon": "img/icon/raft.png",
+    "type": "game",
+    "data": {
+      "type": "IFrame",
+      "url": "https://raft-cf-worker.weoneguyy.workers.dev/",
+      "desc": "Browser port of Raft, the ocean survival game by Redbeet Interactive. You wake on a small raft with a plastic hook: gather floating debris, expand your raft, craft tools and water, and keep the shark away from your home.\nThe port runs the Unity build in your browser and opens through the proxy player. The first load downloads about 450 MB of game files, so wait on the loading screen. Saves and settings stay in your browser.",
+      "feat": "Unity WebGL port of Raft\nOpens through the proxy player\nSaves and settings stay in your browser"
+    }
+  },
+  {
     "name": "Games",
     "icon": "https://opengraph.githubassets.com/1/Carter54git/Ultimate-Catalog-Of-Web-Game-Ports",
     "type": "app",

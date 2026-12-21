@@ -28,7 +28,11 @@ export const Icon = (props) => {
 
   const dispatch = useDispatch();
   var src = `img/icon/${props.ui != null ? "ui/" : ""}${props.src}.png`;
-  if (props.ext != null || (props.src && props.src.includes("http"))) {
+  if (
+    props.ext != null ||
+    (props.src &&
+      (props.src.includes("http") || /^(?:img\/|\.{0,2}\/)/.test(props.src)))
+  ) {
     src = props.src;
   }
 
