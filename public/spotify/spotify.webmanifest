@@ -1,7 +1,7 @@
 {
   "name": "Spotify - Web Player: Music for everyone",
   "short_name": "Spotify",
-  "description": "Search songs and play 30-second previews from the Apple Music catalog.",
+  "description": "Search songs and play 30-second previews. Log in with Spotify Premium to play full songs.",
   "icons": [
     {
       "src": "favicon-16.png",

@@ -10,6 +10,7 @@
   <link rel="manifest" href="spotify.webmanifest">
   <link rel="stylesheet" href="index.css">
   <title>Spotify - Web Player</title>
+  <script src="config.js"></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -44,7 +45,13 @@
             <span class="ic" data-icon="x"></span>
           </button>
         </form>
-        <span class="preview-pill" title="Apple Music previews are 30 seconds long">30s previews</span>
+        <div class="sp-account">
+          <span class="preview-pill" id="mode-pill" title="Apple Music previews are 30 seconds long">30s previews</span>
+          <button class="sp-btn sp-login" id="btn-login" type="button" title="Log in with your Spotify account to play full songs">Log in with Spotify</button>
+          <span class="sp-user" id="sp-user" hidden><span class="sp-dot" aria-hidden="true"></span><span class="sp-user-name" id="sp-user-name">Spotify</span></span>
+          <button class="sp-btn ghost" id="btn-logout" type="button" title="Log out of Spotify" hidden>Log out</button>
+          <button class="sp-gear" id="btn-setup" type="button" aria-label="Spotify connection settings" title="Spotify connection settings"><span class="ic" data-icon="sliders"></span></button>
+        </div>
       </header>
       <div id="view" class="view" tabindex="-1"></div>
     </main>
@@ -94,6 +101,26 @@
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
   </div>
+
+  <div id="setup-modal" class="modal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="setup-title">
+      <button class="modal-x" id="setup-close" type="button" aria-label="Close" title="Close"><span class="ic" data-icon="x"></span></button>
+      <h2 id="setup-title">Play full songs with Spotify</h2>
+      <p class="modal-lead">The app needs a free Spotify developer app to log in. It takes about two minutes to make one.</p>
+      <ol class="setup-steps">
+        <li>Open the <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener noreferrer">Spotify Developer Dashboard</a> and create an app. Any name works.</li>
+        <li>In the app settings, add this Redirect URI:<div class="copy-row"><input id="redirect-uri" class="copy-input" type="text" readonly aria-label="Redirect URI"><button class="sp-btn ghost small" id="copy-redirect" type="button">Copy</button></div></li>
+        <li>Copy the app's Client ID and paste it here:<input id="client-id-input" class="text-input" type="text" autocomplete="off" spellcheck="false" placeholder="Spotify Client ID" aria-label="Spotify Client ID"></li>
+      </ol>
+      <p class="setup-error" id="setup-error" role="alert" hidden></p>
+      <p class="modal-note">Full songs need Spotify Premium. A development app lets up to 5 Spotify accounts log in. Add those accounts under User Management in the dashboard.</p>
+      <div class="modal-actions">
+        <button class="sp-btn ghost" id="setup-cancel" type="button">Cancel</button>
+        <button class="sp-btn" id="setup-save" type="button">Save and log in</button>
+      </div>
+    </div>
+  </div>
+
   <audio id="audio" preload="none"></audio>
 </body>
 </html>

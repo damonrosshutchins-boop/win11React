@@ -5,7 +5,8 @@ import { ToolBar, LazyComponent } from "../../../utils/general";
 import "./assets/spotify.scss";
 
 // Spotify is a self-contained web player bundled under public/spotify.
-// It searches the public Apple Music catalog and plays 30-second previews.
+// It plays 30-second Apple Music previews, or full songs with a Spotify login.
+// The encrypted-media permission lets Spotify's web player code play songs.
 const SPOTIFY_PAGE = `${import.meta.env.BASE_URL}spotify/index.html`;
 
 export const Spotify = () => {
@@ -38,7 +39,7 @@ export const Spotify = () => {
                 id="spotifyClone"
                 title="Spotify"
                 src={SPOTIFY_PAGE}
-                allow="autoplay"
+                allow="autoplay; encrypted-media"
                 className="w-full h-full"
                 frameBorder="0"
               ></iframe>
