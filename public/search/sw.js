@@ -5,7 +5,7 @@
   const root = new URL("./", self.location.href);
   // Keep in sync with package.json and the page clients. Changing this import
   // makes the browser install a worker that matches the new Scramjet runtime.
-  const RUNTIME_VERSION = "2.1.3";
+  const RUNTIME_VERSION = "2.1.4";
   const controllerUrl = new URL("controller/controller.sw.js?v=" + RUNTIME_VERSION, root).href;
   let controllerLoaded = false;
   let loadFailure = null;
@@ -119,6 +119,110 @@
     "if(!a)return navigator.gpu.requestAdapter({forceFallbackAdapter:true}).catch(function(){return null;});" +
     "return a;}).then(function(a){if(!a)throw new Error(message);});" +
     "}).then(loadGame).catch(fail);";
+  // CRACK is a Unity WebGPU build whose wasm memory starts at 256 MB and can
+  // grow to 4 GB. Its WebGPU glue hands the whole wasm heap (HEAPU8/HEAPU32) to
+  // writeTexture, writeBuffer and setBindGroup. Firefox 162 and older throw
+  // "ArrayBufferView ... larger than 2 GB" for such a view (Mozilla bug 2022805,
+  // fixed in Firefox 164), so joining a room fails once its data grows the heap
+  // past that size. Chrome and Edge accept large views. Give those methods a
+  // same-buffer view of only the bytes they read: it stays under the limit and
+  // points at the same heap data. Firefox copies the whole view into shared
+  // memory when it cannot size a multi-aspect depth/stencil copy, so a texture
+  // view stops at the copy size instead of the heap end.
+  const CRACK_WEBGPU_HEAP_VIEW = `<script>(function(){try{
+if(!ArrayBuffer.isView)return;
+var LIMIT=2143289344;
+function byteView(data,offsetBytes,mostBytes){
+  if(!ArrayBuffer.isView(data)||data.byteLength<=LIMIT)return null;
+  offsetBytes=Number(offsetBytes);
+  if(!isFinite(offsetBytes)||offsetBytes<0||offsetBytes>data.byteLength)return null;
+  var take=data.byteLength-offsetBytes;
+  if(mostBytes!=null&&mostBytes<take)take=mostBytes;
+  if(take>LIMIT)take=LIMIT;
+  if(!(take>=0))return null;
+  try{return new Uint8Array(data.buffer,data.byteOffset+offsetBytes,take);}catch(e){return null;}
+}
+function textureBytes(layout,size){
+  try{
+    if(!layout||size==null)return null;
+    var dims=typeof size==="object"&&typeof size.length==="number"?size:[size.width,size.height,size.depthOrArrayLayers];
+    var width=Number(dims[0]);
+    var height=dims[1]==null?1:Number(dims[1]);
+    var depth=dims[2]==null?1:Number(dims[2]);
+    if(!(width>0)||!(height>0)||!(depth>0))return 0;
+    var bytesPerRow=layout.bytesPerRow==null?0:Number(layout.bytesPerRow);
+    var rowsPerImage=layout.rowsPerImage==null?height:Number(layout.rowsPerImage);
+    if(!isFinite(width)||!isFinite(height)||!isFinite(depth)||!isFinite(bytesPerRow)||!isFinite(rowsPerImage))return null;
+    if(!(rowsPerImage>=height))rowsPerImage=height;
+    if(!(bytesPerRow>0))bytesPerRow=width*16;
+    var total=((depth-1)*rowsPerImage+height)*bytesPerRow;
+    return total>=0&&total<Infinity?total:null;
+  }catch(e){return null;}
+}
+function mark(fn){try{Object.defineProperty(fn,"__seussHeapView",{value:true});}catch(e){}return fn;}
+function patchWriteTexture(proto){
+  if(!proto||typeof proto.writeTexture!=="function"||proto.writeTexture.__seussHeapView)return;
+  var writeTexture=proto.writeTexture;
+  proto.writeTexture=mark(function(destination,data,dataLayout,size){
+    if(dataLayout){
+      var view=null;
+      try{view=byteView(data,dataLayout.offset==null?0:dataLayout.offset,textureBytes(dataLayout,size));}catch(e){view=null;}
+      if(view){
+        var layout={offset:0,bytesPerRow:dataLayout.bytesPerRow,rowsPerImage:dataLayout.rowsPerImage};
+        return writeTexture.call(this,destination,view,layout,size);
+      }
+    }
+    return writeTexture.apply(this,arguments);
+  });
+}
+function patchWriteBuffer(proto){
+  if(!proto||typeof proto.writeBuffer!=="function"||proto.writeBuffer.__seussHeapView)return;
+  var writeBuffer=proto.writeBuffer;
+  proto.writeBuffer=mark(function(buffer,bufferOffset,data,dataOffset,size){
+    var view=null,count=size;
+    try{
+      if(ArrayBuffer.isView(data)&&data.byteLength>LIMIT){
+        var elementSize=data.BYTES_PER_ELEMENT||1;
+        var start=dataOffset==null?0:Number(dataOffset);
+        var total=size==null?null:Number(size)*elementSize;
+        if(isFinite(start)&&start>=0&&(total==null||(isFinite(total)&&total>=0))){
+          view=byteView(data,start*elementSize,total);
+          if(view&&total!=null)count=total;
+        }
+      }
+    }catch(e){view=null;}
+    if(view)return writeBuffer.call(this,buffer,bufferOffset,view,0,count);
+    return writeBuffer.apply(this,arguments);
+  });
+}
+function patchBindGroup(proto){
+  if(!proto||typeof proto.setBindGroup!=="function"||proto.setBindGroup.__seussHeapView)return;
+  var setBindGroup=proto.setBindGroup;
+  proto.setBindGroup=mark(function(index,bindGroup,dynamicOffsets,start,count){
+    if(arguments.length>=4&&ArrayBuffer.isView(dynamicOffsets)&&dynamicOffsets.byteLength>LIMIT&&typeof dynamicOffsets.BYTES_PER_ELEMENT==="number"){
+      var view=null;
+      try{
+        var elementSize=dynamicOffsets.BYTES_PER_ELEMENT;
+        var from=start==null?NaN:Number(start);
+        var length=count==null?NaN:Number(count);
+        if(isFinite(from)&&from>=0&&isFinite(length)&&length>=0){
+          var startByte=from*elementSize;
+          if(startByte>dynamicOffsets.byteLength)startByte=dynamicOffsets.byteLength;
+          var available=Math.floor((dynamicOffsets.byteLength-startByte)/elementSize);
+          var take=Math.min(length,available);
+          view=new dynamicOffsets.constructor(dynamicOffsets.buffer,dynamicOffsets.byteOffset+startByte,take);
+        }
+      }catch(e){view=null;}
+      if(view)return setBindGroup.call(this,index,bindGroup,view,0,count);
+    }
+    return setBindGroup.apply(this,arguments);
+  });
+}
+var queue=window.GPUQueue&&window.GPUQueue.prototype;
+if(queue){patchWriteTexture(queue);patchWriteBuffer(queue);}
+patchBindGroup(window.GPURenderPassEncoder&&window.GPURenderPassEncoder.prototype);
+patchBindGroup(window.GPUComputePassEncoder&&window.GPUComputePassEncoder.prototype);
+}catch(e){}})();</script>`;
   // Scramjet hides navigator.serviceWorker in proxied pages, so the page never
   // hears the byte progress messages the proxy worker sends for the split
   // startup files and its loading screen stays on "Preparing…" for the whole
@@ -166,7 +270,7 @@
     const start = /Promise\.resolve\(\)\.then\(\s*loadGame\s*\)\.catch\(\s*fail\s*\);?/;
     if (start.test(patched)) patched = patched.replace(start, CRACK_WEBGPU_START);
     else console.warn("[Seuss proxy] CRACK start hook not found; WebGPU check skipped");
-    const inject = CRACK_WEBGPU_HOOK + CRACK_SW_SHIM;
+    const inject = CRACK_WEBGPU_HOOK + CRACK_WEBGPU_HEAP_VIEW + CRACK_SW_SHIM;
     const head = /<head\b[^>]*>/i.exec(patched) || /<html\b[^>]*>/i.exec(patched);
     if (head) {
       const at = head.index + head[0].length;

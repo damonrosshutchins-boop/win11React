@@ -77,8 +77,13 @@ standalone player page still reloads once to pick up the headers. CRACK runs
 through the player: the search service worker stitches its split game files
 from the parts the proxy fetches, since Scramjet
 hides `navigator.serviceWorker` inside proxied pages and the game's own worker
-cannot register there. Games on raw.githack are opened with iframe navigation
-headers, so raw.githack serves the game page instead of its external content
+cannot register there. CRACK's wasm memory can grow to 4 GB, and its Unity
+WebGPU glue passes the whole wasm heap to WebGPU calls. Firefox 162 and older
+reject such views once they pass 2 GB (Mozilla bug 2022805, fixed in Firefox
+164), so the search worker adds a small page script that hands those calls a
+same-buffer view of just the bytes they read. Games on raw.githack are opened
+with iframe navigation headers, so raw.githack serves the game page instead of
+its external content
 notice. Eggs for Bart sets its asset base to jsDelivr, and its split game parts
 load from jsDelivr, which is much faster through the relay than raw.githack's
 redirect of the big parts to raw.githubusercontent.com; if jsDelivr refuses a

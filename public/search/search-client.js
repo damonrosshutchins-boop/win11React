@@ -13,7 +13,7 @@ const base = new URL("./", import.meta.url).pathname;
 const asset = path => base + path;
 // Keep in sync with package.json and sw.js. Versioned runtime URLs make a
 // returning visitor fetch the matching Scramjet build instead of a cached one.
-const RUNTIME_VERSION = "2.1.3";
+const RUNTIME_VERSION = "2.1.4";
 const runtime = path => asset(path) + "?v=" + RUNTIME_VERSION;
 // A freshly updated worker has no frame routes until this page reloads. Bind
 // the page to the worker build it is actually running, once per version.
