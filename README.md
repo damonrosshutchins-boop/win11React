@@ -147,6 +147,24 @@ screen, choose PLAY, then press Space to confirm the subtitle and content pages
 of the "Tailor Your Experience" setup. On the Quick Time Events page, select
 Cinematic or Interactive, then press Space to confirm it; the intro and first
 dialogue scene load and play in the player.
+The **Escape the Backrooms** Store game
+(`https://escape-the-backrooms-web.weoneguyy.workers.dev/`) is an Unreal Engine 4
+WebAssembly port. It needs WebGPU and 64-bit WebAssembly memory, so use a recent
+desktop Chrome, Edge or Brave with hardware acceleration. The page normally
+starts an online WebWorks lobby (`https://g4f.farted.net/backrooms-relay`) and
+fetches 18 wasm parts at the same time. The proxy cannot reach that lobby relay,
+and the relay can drop one of the parallel wasm downloads, so
+`patchBackroomsPage` in `public/search/sw.js` switches the page to its built-in
+offline single-player mode (`?steam=offline`) when the page loads through the
+proxy, and changes the wasm loader to fetch the parts one at a time with
+retries. `fetchBackroomsData` in the same worker buffers each 16 MB data part,
+checks its length against Content-Length and retries a short or failed part,
+because a truncated pak part crashes the engine during loading. The page's own
+data loader caches 1 MB blocks in memory (682 MB) and fetches each part through
+the relay on demand; the first title screen downloads about 4 GB, so the first
+load takes several minutes. Press OK on the autosave warning, choose PLAY GAME, accept the license,
+choose Story Mode, type a save name in the lobby, then choose Start game.
+Online co-op invites are not available through the proxy.
 Games with a domain lock in their code, such as the X Trench Run embed on
 Miniplay, still fail through a proxy because they only run on their own host.
 

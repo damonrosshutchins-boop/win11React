@@ -206,6 +206,18 @@
     }
   },
   {
+    "name": "Escape the Backrooms",
+    "icon": "img/icon/escape-backrooms.png",
+    "type": "game",
+    "data": {
+      "type": "IFrame",
+      "url": "https://escape-the-backrooms-web.weoneguyy.workers.dev/",
+      "allowGamePermissions": true,
+      "desc": "Escape the Backrooms is a co-op horror game running as an Unreal Engine WebAssembly port in your browser. It opens through the Store proxy player in single-player offline mode.\nThe first load downloads about 4 GB of game code and level data, so wait on the loading screen. Press OK on the autosave warning, choose PLAY GAME, accept the license, then choose Story Mode. In the lobby, click the save name box and type a name, then choose Start game. The game uses WebGPU and 64-bit WebAssembly, so use a recent Chrome or Edge browser with hardware acceleration turned on. Online co-op invites are not available through the proxy.",
+      "feat": "Unreal Engine WebAssembly port of Escape the Backrooms\nSingle-player Story Mode through the proxy\nAbout 4 GB on first load; needs WebGPU and a recent Chrome or Edge"
+    }
+  },
+  {
     "name": "Games",
     "icon": "https://opengraph.githubassets.com/1/Carter54git/Ultimate-Catalog-Of-Web-Game-Ports",
     "type": "app",

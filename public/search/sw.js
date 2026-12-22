@@ -685,6 +685,149 @@ patchBindGroup(window.GPUComputePassEncoder&&window.GPUComputePassEncoder.protot
   async function fetchDispatchData(event, target) {
     return fetchDirectRange(event, target, "Dispatch data");
   }
+  // Escape the Backrooms is an Unreal Engine WebAssembly port whose page loads
+  // 18 wasm parts at the same time and starts the game's online WebWorks lobby
+  // through a relay host the proxy cannot reach. Through the proxy, open the
+  // page in its own offline single-player mode (?steam=offline) and fetch the
+  // wasm parts one at a time with retries, so one dropped relay stream does
+  // not abort the whole compile. The page's on-demand data loader already
+  // retries its own part fetches.
+  const BACKROOMS_HOST = "escape-the-backrooms-web.weoneguyy.workers.dev";
+  function patchBackroomsPage(html, page) {
+    if (page.hostname.toLowerCase() !== BACKROOMS_HOST) return html;
+    let patched = html;
+    const offline = '<script id="seuss-backrooms-offline">try{if(!new URLSearchParams(location.search).has("steam"))history.replaceState(null,"","?steam=offline");}catch(e){location.search="?steam=offline";}<\/script>';
+    const pageScript = /(<script\b[^>]*\bsrc=["']uew_page\.js(?:\?[^"']*)?["'][^>]*><\/script>)/i;
+    if (!patched.includes("seuss-backrooms-offline")) {
+      if (pageScript.test(patched)) patched = patched.replace(pageScript, offline + "$1");
+      else console.warn("[Seuss proxy] Backrooms page hook not found: uew_page.js script tag");
+    }
+    const fromMatch = /^[ \t]*const res = parts\.map\(u => fetch\(u\)\);[ \t]*\r?$/m.exec(patched);
+    const from = fromMatch ? fromMatch.index : -1;
+    const instantiate = from >= 0 ? patched.indexOf("WebAssembly.instantiateStreaming", from) : -1;
+    let close = -1;
+    if (instantiate > from) {
+      const head = patched.slice(from, instantiate);
+      const endRe = /^[ \t]*\}\);[ \t]*\r?$/gm;
+      let m;
+      while ((m = endRe.exec(head))) close = from + m.index;
+    }
+    const lineEnd = close > from ? patched.indexOf("\n", close) : -1;
+    if (from < 0 || lineEnd <= from) {
+      console.warn("[Seuss proxy] Backrooms page hook not found: wasm part loader");
+    } else {
+      const loader = `      // Seuss proxy: buffer and retry each wasm part instead of opening all
+      // part downloads at once, so a dropped relay stream can recover.
+      const loadPart = async u => {
+        let lastError = null;
+        for (let attempt = 0; attempt < 6; attempt++) {
+          if (attempt) await new Promise(r => setTimeout(r, 800 << Math.min(attempt - 1, 3)));
+          try {
+            const r = await fetch(u, { cache: "no-store" });
+            if (!r.ok) throw new Error(\`HTTP \${r.status} for \${u}\`);
+            const want = Number(r.headers.get("content-length") || 0);
+            const buf = new Uint8Array(await r.arrayBuffer());
+            if (want && buf.length !== want) throw new Error("Short response for " + u + ": " + buf.length + " of " + want + " bytes");
+            if (!buf.length) throw new Error(\`Empty response for \${u}\`);
+            return buf;
+          } catch (e) {
+            lastError = e;
+            console.warn("[Seuss proxy] Backrooms wasm part retry:", u, e && e.message ? e.message : e);
+          }
+        }
+        throw lastError || new Error(\`Failed to load \${u}\`);
+      };
+      const body = new ReadableStream({
+        async start(ctl) {
+          try {
+            for (let i = 0; i < parts.length; i++) {
+              const value = await loadPart(parts[i]);
+              got += value.length;
+              status.textContent = \`Loading code \${Math.round(got / 1048576)} MB\`;
+              ctl.enqueue(value);
+            }
+            status.textContent = "Compiling…";
+            ctl.close();
+          } catch (e) {
+            status.textContent = "Failed to load: " + (e && e.message ? e.message : e);
+            try { ctl.error(e); } catch { /* already closed */ }
+          }
+        }
+      });
+`;
+      patched = patched.slice(0, from) + loader + patched.slice(lineEnd + 1);
+    }
+    return patched;
+  }
+  // On-demand game data comes in 16 MB parts with no Range support, and one
+  // relay stream can close early or fail. Buffer each part here, check its
+  // length against Content-Length, and retry before handing any bytes to the
+  // game; a truncated pak part crashes the engine later during loading.
+  function isBackroomsData(target) {
+    return !!target && target.protocol === "https:" &&
+      target.hostname.toLowerCase() === BACKROOMS_HOST &&
+      /^\/data\/\d+(?:\.\d+)?$/.test(target.pathname);
+  }
+  async function fetchBackroomsData(event, target) {
+    const request = event.request;
+    if (request.method !== "GET") return proxyResponse(event);
+    let lastError = null;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      if (request.signal?.aborted) return new Response(null, { status: 499 });
+      if (attempt) await new Promise(r => setTimeout(r, 700 << Math.min(attempt - 1, 3)));
+      let response;
+      try {
+        if (attempt === 0) {
+          response = await self.$scramjetController.route(event);
+        } else {
+          const routed = routedUrlFor(request.url, target.href);
+          response = routed
+            ? await self.$scramjetController.route({
+                request: new Request(routed, { method: "GET", headers: { accept: request.headers.get("accept") || "*/*" } }),
+                clientId: event.clientId || undefined
+              })
+            : await self.$scramjetController.route(event);
+        }
+      } catch (error) {
+        lastError = error;
+        continue;
+      }
+      if (!response) { lastError = new Error("empty response"); continue; }
+      if (!response.ok) {
+        lastError = new Error("HTTP " + response.status);
+        const permanent = response.status >= 400 && response.status < 500 && response.status !== 408 && response.status !== 429;
+        try { await response.body?.cancel(); } catch { /* no body */ }
+        if (permanent) break;
+        continue;
+      }
+      let body;
+      try {
+        body = await response.arrayBuffer();
+      } catch (error) {
+        lastError = error;
+        continue;
+      }
+      const encoding = response.headers.get("content-encoding");
+      const expected = encoding ? 0 : Number(response.headers.get("content-length") || 0);
+      if (!body.byteLength || (expected && body.byteLength !== expected)) {
+        lastError = new Error("short data part: " + body.byteLength + " of " + expected + " bytes");
+        console.warn("[Seuss proxy] Backrooms data retry:", target.pathname, lastError.message);
+        continue;
+      }
+      // The body is decoded and complete, so drop any encoding headers and set
+      // the length to the stored bytes. Retries resend GET without Range, which
+      // is safe because the origin ignores Range and always sends the full part.
+      const headers = new Headers(response.headers);
+      headers.delete("content-encoding");
+      headers.set("content-length", String(body.byteLength));
+      return new Response(body, { status: response.status, statusText: response.statusText, headers });
+    }
+    console.warn("[Seuss proxy] Backrooms data failed after retries:", target.pathname, lastError);
+    return new Response("Backrooms data failed: " + (lastError && lastError.message ? lastError.message : lastError), {
+      status: 502,
+      headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }
+    });
+  }
   // GTA5: the game site runs its own service worker to join split files
   // (name.p000, name.p001, ...), answer Range requests and serve POST
   // /data/batch from them. A proxied page cannot register the site worker, and
@@ -1172,7 +1315,7 @@ patchBindGroup(window.GPUComputePassEncoder&&window.GPUComputePassEncoder.protot
     const page = encodedTarget(event.request.url);
     if (!page) return response;
     const html = await response.clone().text();
-    const patched = patchSpotifyPage(patchGta5Page(patchRetroraPage(patchGnMathPage(patchCrackPage(resolveBase(stripIntegrity(html), page), page), page), page), page), page);
+    const patched = patchBackroomsPage(patchSpotifyPage(patchGta5Page(patchRetroraPage(patchGnMathPage(patchCrackPage(resolveBase(stripIntegrity(html), page), page), page), page), page), page), page);
     if (patched === html) return response;
     const headers = new Headers(response.headers);
     // The body was decoded to text, so the encoded length no longer applies.
@@ -1524,6 +1667,10 @@ patchBindGroup(window.GPUComputePassEncoder&&window.GPUComputePassEncoder.protot
             const direct = await fetchDispatchData(event, target);
             return direct || proxyResponse(event);
           })());
+          return;
+        }
+        if (isBackroomsData(target)) {
+          event.respondWith(fetchBackroomsData(event, target));
           return;
         }
         event.respondWith(proxyResponse(event));
