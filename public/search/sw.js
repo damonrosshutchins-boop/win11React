@@ -848,7 +848,8 @@ patchBindGroup(window.GPUComputePassEncoder&&window.GPUComputePassEncoder.protot
         page.pathname === root.pathname + "index.html" ||
         page.pathname === root.pathname + "games.html" ||
         page.pathname === root.pathname + "player.html" ||
-        page.pathname === root.pathname + "spotify.html";
+        page.pathname === root.pathname + "spotify.html" ||
+        page.pathname === root.pathname + "gilla.html";
     } catch {
       return false;
     }

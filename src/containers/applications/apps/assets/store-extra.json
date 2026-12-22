@@ -145,6 +145,19 @@
     }
   },
   {
+    "name": "gilla",
+    "icon": "img/icon/gilla.png",
+    "type": "game",
+    "data": {
+      "type": "IFrame",
+      "url": "https://gilla.portal-network.com/",
+      "allowGamePermissions": true,
+      "framePage": "search/gilla.html",
+      "desc": "GILLA Web in your browser, a Unity WebGL game hosted at gilla.portal-network.com. The game opens directly in its own Store window in Chrome and Edge.\nThe first load downloads about 672 MB of game data in 29 parts and builds it in memory. Wait on the loading banner; the first start can take a minute or two. In browsers that cannot embed gilla inside the desktop, the game opens in its own browser tab.",
+      "feat": "Unity WebGL game in the browser\nStore window in Chrome and Edge, new tab in Firefox\nAbout 672 MB download on first load"
+    }
+  },
+  {
     "name": "Games",
     "icon": "https://opengraph.githubassets.com/1/Carter54git/Ultimate-Catalog-Of-Web-Game-Ports",
     "type": "app",

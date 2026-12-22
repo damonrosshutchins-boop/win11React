@@ -33,12 +33,16 @@ const STORE_URL_FIXES = {
 // the scheme or a trailing slash.
 const RELAY_GAME_KEYS = new Set();
 
-// Games that open as a plain Store iframe instead of the proxy player. The
-// proxy refuses to fetch a URL on its own origin, so a game hosted on the same
-// GitHub Pages site fails through the player; this static game allows framing
-// and runs directly. Keyed by host + path, without the scheme or a trailing slash.
+// Games that do not open through the Store proxy player. The proxy refuses to
+// fetch a URL on its own origin, so a game hosted on the same GitHub Pages site
+// fails through the player; Global-Strike allows framing and runs directly in
+// its own frame page. gilla cannot be framed directly in every browser, so its
+// frame page (search/gilla.html) embeds it directly where credentialless
+// iframes are supported and offers a new-tab button in Firefox and Safari.
+// Keyed by host + path, without the scheme or a trailing slash.
 const DIRECT_GAME_KEYS = new Set([
   "damonrosshutchins-boop.github.io/global-strike",
+  "gilla.portal-network.com",
 ]);
 
 const urlKey = (url) => {
