@@ -674,10 +674,15 @@ patchBindGroup(window.GPUComputePassEncoder&&window.GPUComputePassEncoder.protot
   // here and starts the page in its local mode instead of its worker setup.
   // Pieces come directly from the game site when the browser can fetch them
   // (the site allows CORS), and go through the relay when direct fetch fails.
+  // The proxy does not keep pieces or whole data files in Cache Storage: the
+  // game's read worker already keeps the blocks it needs in its own persistent
+  // store, so a second copy would double disk use (several GB on first boot).
+  // Only the small JSON metadata files are cached here; recent pieces stay in
+  // memory until the read worker has stored their blocks.
   const GTA5_HOST = "damon-gta5.pages.dev";
   const GTA5_ORIGIN = "https://" + GTA5_HOST;
-  const GTA5_PIECES_CACHE = "seuss-gta5-pieces-v1";
-  const GTA5_WHOLE_CACHE = "seuss-gta5-whole-v1";
+  const GTA5_META_CACHE = "seuss-gta5-meta-v2";
+  const GTA5_OLD_CACHES = ["seuss-gta5-pieces-v1", "seuss-gta5-whole-v1"];
   const GTA5_MIME = {
     ".bin": "application/octet-stream", ".cfg": "text/plain; charset=utf-8",
     ".csv": "text/csv; charset=utf-8", ".dat": "application/octet-stream",
@@ -691,9 +696,17 @@ patchBindGroup(window.GPUComputePassEncoder&&window.GPUComputePassEncoder.protot
     ".xml": "application/xml; charset=utf-8", ".ymt": "application/octet-stream"
   };
   const GTA5_MEM_MAX = 96 * 1024 * 1024;
+  // Cloudflare Pages ignores Range headers, so a piece request returns the
+  // whole piece. Most boot reads only need the first few KB of a piece, though:
+  // for a small range near the start, read the piece stream only up to the
+  // needed byte and cancel the rest. A piece needed past that prefix is then
+  // fetched whole once, so sequential reads never download the prefix again.
+  const GTA5_PREFIX_MAX = 256 * 1024;
   const gta5Mem = new Map();
   const gta5Fetches = new Map();
+  const gta5FullPieces = new Set();
   let gta5MemBytes = 0;
+  const gta5Sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   let gta5Split = null, gta5SplitLoad = null;
   let gta5Sizes = null, gta5SizesLoad = null;
   function patchGta5Page(html, page) {
@@ -724,14 +737,38 @@ patchBindGroup(window.GPUComputePassEncoder&&window.GPUComputePassEncoder.protot
     }
     const routed = routedUrlFor(event.request.url, targetUrl);
     if (routed) {
-      const response = await self.$scramjetController.route({
-        request: new Request(routed, { method: "GET", headers: { accept: "*/*" } }),
-        clientId: event.clientId || undefined
-      });
-      if (response && response.ok) return response;
-      lastError = new Error("relay HTTP " + (response && response.status));
+      try {
+        const response = await self.$scramjetController.route({
+          request: new Request(routed, { method: "GET", headers: { accept: "*/*" } }),
+          clientId: event.clientId || undefined
+        });
+        if (response && response.ok) return response;
+        lastError = new Error("relay HTTP " + (response && response.status));
+      } catch (error) {
+        lastError = error;
+      }
     }
     throw lastError || new Error("Could not fetch " + targetUrl);
+  }
+  async function gta5Retry(run) {
+    let lastError = null;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      if (attempt) await gta5Sleep(150 * 2 ** (attempt - 1));
+      try {
+        return await run();
+      } catch (error) {
+        lastError = error;
+      }
+    }
+    throw lastError;
+  }
+  // Quick network errors are common when many piece downloads are stopped early,
+  // so retry the whole download (headers and body) a few times before failing.
+  function gta5Download(event, targetUrl) {
+    return gta5Retry(async () => {
+      const response = await gta5Upstream(event, targetUrl);
+      return new Uint8Array(await response.arrayBuffer());
+    });
   }
   async function gta5ReadCache(cacheName, targetUrl) {
     try {
@@ -766,15 +803,25 @@ patchBindGroup(window.GPUComputePassEncoder&&window.GPUComputePassEncoder.protot
     }
     return bytes;
   }
+  function gta5Forget(key) {
+    const old = gta5Mem.get(key);
+    if (!old) return;
+    gta5Mem.delete(key);
+    gta5MemBytes -= old.byteLength;
+  }
+  function gta5RememberPrefix(key, bytes) {
+    const old = gta5Mem.get(key);
+    if (old && old.byteLength >= bytes.byteLength) return gta5Remember(key, old);
+    return gta5Remember(key, bytes);
+  }
   async function gta5LoadJson(event, path) {
     const targetUrl = gta5Url(path);
-    const cached = await gta5ReadCache(GTA5_WHOLE_CACHE, targetUrl);
+    const cached = await gta5ReadCache(GTA5_META_CACHE, targetUrl);
     if (cached) {
       try { return JSON.parse(new TextDecoder().decode(cached)); } catch { /* refetch */ }
     }
-    const response = await gta5Upstream(event, targetUrl);
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    await gta5WriteCache(GTA5_WHOLE_CACHE, targetUrl, bytes, "application/json; charset=utf-8");
+    const bytes = await gta5Download(event, targetUrl);
+    await gta5WriteCache(GTA5_META_CACHE, targetUrl, bytes, "application/json; charset=utf-8");
     return JSON.parse(new TextDecoder().decode(bytes));
   }
   function gta5SplitInfo(event) {
@@ -813,17 +860,18 @@ patchBindGroup(window.GPUComputePassEncoder&&window.GPUComputePassEncoder.protot
   }
   async function gta5Bytes(event, path, cacheName) {
     const targetUrl = gta5Url(path);
-    const key = cacheName + ":" + path;
+    const key = (cacheName || "memory") + ":" + path;
     const remembered = gta5Mem.get(key);
     if (remembered) return gta5Remember(key, remembered);
-    const cached = await gta5ReadCache(cacheName, targetUrl);
-    if (cached) return gta5Remember(key, cached);
+    if (cacheName) {
+      const cached = await gta5ReadCache(cacheName, targetUrl);
+      if (cached) return gta5Remember(key, cached);
+    }
     let pending = gta5Fetches.get(targetUrl);
     if (!pending) {
       pending = (async () => {
-        const response = await gta5Upstream(event, targetUrl);
-        const bytes = new Uint8Array(await response.arrayBuffer());
-        await gta5WriteCache(cacheName, targetUrl, bytes, gta5Mime(path));
+        const bytes = await gta5Download(event, targetUrl);
+        if (cacheName) await gta5WriteCache(cacheName, targetUrl, bytes, gta5Mime(path));
         return bytes;
       })().finally(() => { gta5Fetches.delete(targetUrl); });
       gta5Fetches.set(targetUrl, pending);
@@ -832,7 +880,47 @@ patchBindGroup(window.GPUComputePassEncoder&&window.GPUComputePassEncoder.protot
   }
   function gta5PieceBytes(event, rel, index) {
     const path = rel + ".p" + String(index).padStart(3, "0");
-    return gta5Bytes(event, path, GTA5_PIECES_CACHE);
+    return gta5Bytes(event, path, null);
+  }
+  function gta5FullPiece(event, rel, index, targetUrl) {
+    if (!gta5FullPieces.has(targetUrl)) {
+      gta5FullPieces.add(targetUrl);
+      if (gta5FullPieces.size > 50000) gta5FullPieces.delete(gta5FullPieces.values().next().value);
+    }
+    gta5Forget("prefix:" + rel + ".p" + String(index).padStart(3, "0"));
+    return gta5PieceBytes(event, rel, index);
+  }
+  // Read only the first `length` bytes of a piece and stop the upstream
+  // download. The origin ignores Range for pieces, so reading less is the only
+  // way to avoid paying for the unused tail.
+  function gta5FetchPrefix(event, targetUrl, length) {
+    return gta5Retry(async () => {
+      const response = await gta5Upstream(event, targetUrl);
+      if (!response.body || typeof response.body.getReader !== "function") {
+        const all = new Uint8Array(await response.arrayBuffer());
+        if (all.byteLength >= length) return all.slice(0, length);
+        throw new Error("short prefix (" + all.byteLength + " of " + length + " bytes)");
+      }
+      const reader = response.body.getReader();
+      const out = new Uint8Array(length);
+      let got = 0;
+      try {
+        while (got < length) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          const take = Math.min(value.byteLength, length - got);
+          out.set(value.subarray(0, take), got);
+          got += take;
+        }
+      } finally {
+        try {
+          const canceled = reader.cancel();
+          if (canceled && typeof canceled.catch === "function") canceled.catch(() => {});
+        } catch { /* stream already closed */ }
+      }
+      if (got >= length) return out;
+      throw new Error("short prefix (" + got + " of " + length + " bytes)");
+    });
   }
   function gta5RangeFor(header, size) {
     if (!header) return size > 0 ? { start: 0, end: size - 1, partial: false } : { start: 0, end: -1, partial: false };
@@ -883,15 +971,48 @@ patchBindGroup(window.GPUComputePassEncoder&&window.GPUComputePassEncoder.protot
     const chunk = info[1];
     const first = Math.floor(start / chunk), last = Math.floor(end / chunk);
     for (let k = first; k <= last; k++) {
-      const bytes = await gta5PieceBytes(event, rel, k);
       const pieceStart = k * chunk;
+      const pieceSize = Math.min(chunk, info[0] - pieceStart);
       const from = Math.max(start, pieceStart) - pieceStart;
-      const to = Math.min(end + 1, pieceStart + bytes.byteLength) - pieceStart;
-      if (to > from) yield bytes.subarray(from, to);
+      const to = Math.min(end + 1, pieceStart + pieceSize) - pieceStart;
+      if (to <= from) continue;
+      const path = rel + ".p" + String(k).padStart(3, "0");
+      const targetUrl = gta5Url(path);
+      const prefixKey = "prefix:" + path;
+      let bytes = null;
+      if (to <= GTA5_PREFIX_MAX && to < pieceSize) {
+        if (gta5Fetches.has(targetUrl)) {
+          // A full piece fetch is already in flight; share it.
+          bytes = await gta5FullPiece(event, rel, k, targetUrl);
+        } else if (!gta5FullPieces.has(targetUrl)) {
+          const prefix = gta5Mem.get(prefixKey);
+          if (prefix && prefix.byteLength >= to) {
+            bytes = gta5RememberPrefix(prefixKey, prefix);
+          } else if (!prefix) {
+            let fetched = null;
+            try {
+              fetched = await gta5FetchPrefix(event, targetUrl, to);
+            } catch (error) {
+              console.warn("[Seuss proxy] GTA5 piece prefix failed; fetching the full piece:", path, error);
+            }
+            if (fetched && fetched.byteLength >= to) {
+              bytes = gta5RememberPrefix(prefixKey, fetched);
+            } else {
+              bytes = await gta5FullPiece(event, rel, k, targetUrl);
+            }
+          } else {
+            // The piece is needed past its cached prefix: fetch it whole.
+            bytes = await gta5FullPiece(event, rel, k, targetUrl);
+          }
+        }
+      }
+      if (!bytes) bytes = await gta5FullPiece(event, rel, k, targetUrl);
+      const available = Math.min(to, bytes.byteLength);
+      if (available > from) yield bytes.subarray(from, available);
     }
   }
   async function* gta5IterateWhole(event, rel, start, end) {
-    const bytes = await gta5Bytes(event, rel, GTA5_WHOLE_CACHE);
+    const bytes = await gta5Bytes(event, rel, null);
     const from = Math.min(start, bytes.byteLength);
     const to = Math.min(end + 1, bytes.byteLength);
     if (to > from) yield bytes.subarray(from, to);
@@ -918,7 +1039,7 @@ patchBindGroup(window.GPUComputePassEncoder&&window.GPUComputePassEncoder.protot
     return new Response(gta5Stream(gta5IterateSplit(event, rel, info, range.start, range.end)), { status, headers });
   }
   async function gta5ServeWhole(event, request, rel) {
-    const bytes = await gta5Bytes(event, rel, GTA5_WHOLE_CACHE);
+    const bytes = await gta5Bytes(event, rel, null);
     const size = bytes.byteLength;
     const range = gta5RangeFor(request.headers.get("range"), size);
     if (!range) {
@@ -986,7 +1107,7 @@ patchBindGroup(window.GPUComputePassEncoder&&window.GPUComputePassEncoder.protot
     if (!/javascript/i.test(response.headers.get("content-type") || "")) return response;
     const js = await response.clone().text();
     if (js.includes("Seuss proxy GTA5 manifest")) return response;
-    const bytes = await gta5Bytes(event, "data/manifest.json", GTA5_WHOLE_CACHE);
+    const bytes = await gta5Bytes(event, "data/manifest.json", GTA5_META_CACHE);
     const manifest = new TextDecoder().decode(bytes);
     const preload = "/* Seuss proxy GTA5 manifest */;(function(){try{globalThis.__seussGta5ManifestBytes=new TextEncoder().encode(" +
       JSON.stringify(manifest) + ");globalThis.__httpfsManifest=globalThis.__seussGta5ManifestBytes;}catch(e){}})();\n";
@@ -1389,7 +1510,14 @@ patchBindGroup(window.GPUComputePassEncoder&&window.GPUComputePassEncoder.protot
   // waitUntil keeps the worker alive until skipWaiting settles; without it the
   // browser may stop the worker mid-install and leave the old build controlling.
   self.addEventListener("install", (event) => event.waitUntil(self.skipWaiting()));
-  self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
+  self.addEventListener("activate", (event) => event.waitUntil((async () => {
+    await self.clients.claim();
+    // Remove the duplicate piece and whole-file caches written by earlier
+    // versions of the GTA5 proxy support.
+    for (const name of GTA5_OLD_CACHES) {
+      try { await caches.delete(name); } catch { /* cache unavailable */ }
+    }
+  })()));
   // An updated worker can stay in "waiting" while another tab is open. Let the
   // page promote it on demand instead of making the visitor close every tab
   // before a proxy fix can take effect.

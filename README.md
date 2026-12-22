@@ -115,8 +115,15 @@ requests and serve its `POST /data/batch` reads. The search worker starts the
 proxied page in its local mode instead of the site worker setup
 (`patchGta5Page`) and provides those data endpoints itself (`gta5Response` in
 `public/search/sw.js`), reading the `.pNNN` pieces from the game site directly
-when CORS allows and through the relay when a direct fetch fails. The page,
-scripts and workers still load through the proxy. The proxy preloads
+when CORS allows and through the relay when a direct fetch fails. Cloudflare
+Pages ignores Range headers on pieces, so the proxy reads the piece stream only
+up to the needed byte for small ranges near the start of a piece and cancels the
+rest; a piece needed past that prefix is fetched whole and kept in memory for
+later reads. The proxy keeps
+only the small JSON metadata files in Cache Storage; the game's own read worker
+already keeps the needed blocks in its persistent store, so caching the pieces
+again would double disk use. The page, scripts and workers still load through
+the proxy. The proxy preloads
 `/data/manifest.json` into `game.js`, because the engine's manifest loader uses
 a synchronous XMLHttpRequest that the proxy runtime cannot serve. The game needs
 WebGPU and a recent Chrome or Edge.
