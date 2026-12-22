@@ -127,6 +127,26 @@ the proxy. The proxy preloads
 `/data/manifest.json` into `game.js`, because the engine's manifest loader uses
 a synchronous XMLHttpRequest that the proxy runtime cannot serve. The game needs
 WebGPU and a recent Chrome or Edge.
+The **ShellShock Live** Store game (`https://shellshock.zaddy.space/`)
+opens through the proxy player with no extra proxy change. The site downloads
+its Unity WebGL build as 20 MB parts in the browser and joins them into Blob
+URLs, so the proxy only carries the normal file requests. Press Enter on the
+title screen and choose No to the tutorial question to open the main menu, which
+includes Singleplayer and other modes.
+The **Dispatch** Store game (`https://dispatch.zaddy.space/`) opens through the
+player and streams about 23 GB of game data on demand from GitHub's media host
+(`https://media.githubusercontent.com/media/Nawsif/hctapsid/main/`). The page
+rewrites its LFS paths to that host; the search worker fetches those requests
+directly from the browser (`isDispatchData` / `fetchDispatchData` in
+`public/search/sw.js`) because the media host allows CORS and Range requests,
+and falls back to the relay if a direct fetch fails. The page, `game.js`,
+`data/index.txt` and other small files still load through the relay. Game data
+stays in the game's memory cache and is not copied into Cache Storage. The
+first screen downloads about 1 GB of code and data. Press any key on the title
+screen, choose PLAY, then press Space to confirm the subtitle and content pages
+of the "Tailor Your Experience" setup. On the Quick Time Events page, select
+Cinematic or Interactive, then press Space to confirm it; the intro and first
+dialogue scene load and play in the player.
 Games with a domain lock in their code, such as the X Trench Run embed on
 Miniplay, still fail through a proxy because they only run on their own host.
 

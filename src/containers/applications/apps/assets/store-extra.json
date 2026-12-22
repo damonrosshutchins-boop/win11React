@@ -182,6 +182,30 @@
     }
   },
   {
+    "name": "ShellShock Live",
+    "icon": "img/icon/shellshock.png",
+    "type": "game",
+    "data": {
+      "type": "IFrame",
+      "url": "https://shellshock.zaddy.space/",
+      "allowGamePermissions": true,
+      "desc": "ShellShock Live is a turn-based tank artillery game by kChamp Games, running as a Unity WebGL port in your browser. It opens through the Store proxy player.\nPress Enter on the title screen, choose No to the tutorial question, then choose a mode from the menu. The first load downloads about 72 MB of game files, so wait on the loading screen. The game uses WebGL 2, so use a recent Chrome or Edge browser with hardware acceleration turned on.",
+      "feat": "Unity WebGL port of ShellShock Live\nAbout 72 MB download on first load\nOpens through the Store proxy player"
+    }
+  },
+  {
+    "name": "Dispatch",
+    "icon": "img/icon/dispatch.png",
+    "type": "game",
+    "data": {
+      "type": "IFrame",
+      "url": "https://dispatch.zaddy.space/",
+      "allowGamePermissions": true,
+      "desc": "Dispatch is a narrative superhero adventure game running as a browser port. It opens through the Store proxy player.\nThe game streams its data as you play. The first screen downloads about 1 GB of code and game data, so wait on the loading screen. The full game is about 23 GB and loads only the parts you reach. Press any key on the title screen, choose PLAY, then press Space to confirm the Subtitles and Content pages. On the Quick Time Events page, select Cinematic or Interactive, then press Space to confirm it. Then the story starts with the first dialogue scene.",
+      "feat": "Browser port of Dispatch\nStreams game data as you play\nOpens through the Store proxy player"
+    }
+  },
+  {
     "name": "Games",
     "icon": "https://opengraph.githubassets.com/1/Carter54git/Ultimate-Catalog-Of-Web-Game-Ports",
     "type": "app",

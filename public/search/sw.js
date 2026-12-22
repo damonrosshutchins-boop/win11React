@@ -633,16 +633,17 @@ patchBindGroup(window.GPUComputePassEncoder&&window.GPUComputePassEncoder.protot
       target.hostname.toLowerCase() === RETRORA_HOST &&
       /^\/gamefiles\//i.test(target.pathname);
   }
-  async function fetchRetroraGameFile(event, target) {
+  // Fetch CORS-enabled game ranges directly from the browser; if the direct
+  // request fails, fall back to the relay below. The game aborts range reads it
+  // no longer needs while streaming, so cancel the direct fetch too, or those
+  // abandoned ranges keep using connections and starve the ranges it waits for.
+  // An aborted request is not a direct-fetch failure, so never retry it through
+  // the relay. Do not use the HTTP cache for these ranges: on a cache miss
+  // Chromium serializes many small ranges of one pak and slows the first match
+  // load by several times; the game engine handles its own caching.
+  async function fetchDirectRange(event, target, label) {
     const request = event.request;
     if (request.method !== "GET" && request.method !== "HEAD") return null;
-    // The game aborts range reads it no longer needs while streaming the
-    // island and loading characters. Cancel the direct fetch too, or those
-    // abandoned ranges keep using connections and starve the ranges it waits
-    // for. An aborted request is not a direct-fetch failure, so never retry it
-    // through the relay. Do not use the HTTP cache for these ranges: on a cache
-    // miss Chromium serializes many small ranges of one pak and slows the first
-    // match load by several times; Retrora's own engine handles caching.
     if (request.signal?.aborted) return new Response(null, { status: 499 });
     try {
       const headers = new Headers();
@@ -657,15 +658,32 @@ patchBindGroup(window.GPUComputePassEncoder&&window.GPUComputePassEncoder.protot
       });
       if (response.ok || response.status === 416) return response;
       try { await response.body?.cancel(); } catch { /* no body */ }
-      console.warn("[Seuss proxy] Retrora game file direct status " + response.status + "; using the relay:", target.pathname);
+      console.warn("[Seuss proxy] " + label + " direct status " + response.status + "; using the relay:", target.pathname);
       return null;
     } catch (error) {
       if (request.signal?.aborted || error?.name === "AbortError") {
         return new Response(null, { status: 499 });
       }
-      console.warn("[Seuss proxy] Retrora game file direct fetch failed; using the relay:", target.pathname, error);
+      console.warn("[Seuss proxy] " + label + " direct fetch failed; using the relay:", target.pathname, error);
       return null;
     }
+  }
+  async function fetchRetroraGameFile(event, target) {
+    return fetchDirectRange(event, target, "Retrora game file");
+  }
+  // Dispatch streams its large game files and wasm parts from GitHub's media
+  // host. That host sends CORS headers and supports Range requests, so fetch
+  // those files directly from the browser and keep the relay as a fallback.
+  // Game data stays in the game's own memory cache, not in Cache Storage.
+  const DISPATCH_MEDIA_HOST = "media.githubusercontent.com";
+  const DISPATCH_MEDIA_PREFIX = "/media/Nawsif/hctapsid/main/";
+  function isDispatchData(target) {
+    return !!target && target.protocol === "https:" &&
+      target.hostname.toLowerCase() === DISPATCH_MEDIA_HOST &&
+      target.pathname.startsWith(DISPATCH_MEDIA_PREFIX);
+  }
+  async function fetchDispatchData(event, target) {
+    return fetchDirectRange(event, target, "Dispatch data");
   }
   // GTA5: the game site runs its own service worker to join split files
   // (name.p000, name.p001, ...), answer Range requests and serve POST
@@ -1497,6 +1515,13 @@ patchBindGroup(window.GPUComputePassEncoder&&window.GPUComputePassEncoder.protot
         if (isRetroraGameFile(target)) {
           event.respondWith((async () => {
             const direct = await fetchRetroraGameFile(event, target);
+            return direct || proxyResponse(event);
+          })());
+          return;
+        }
+        if (isDispatchData(target)) {
+          event.respondWith((async () => {
+            const direct = await fetchDispatchData(event, target);
             return direct || proxyResponse(event);
           })());
           return;
