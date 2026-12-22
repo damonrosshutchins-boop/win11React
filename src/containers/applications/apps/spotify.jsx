@@ -6,7 +6,8 @@ import "./assets/spotify.scss";
 
 // Spotify opens the real web player (open.spotify.com) through the Seuss proxy
 // in a full-window frame. The proxy worker blocks Spotify's ad hosts and
-// ad-audio paths before requests reach the relay (see public/search/sw.js).
+// ad-audio paths before requests reach the relay, and adds a small page style
+// that hides its ad slots and Premium upsell banners (see public/search/sw.js).
 // Closing this window (or shutting down the PC) removes the player frame,
 // which stops the music.
 const SPOTIFY_PAGE = `${import.meta.env.BASE_URL}search/spotify.html`;

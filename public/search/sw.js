@@ -118,6 +118,52 @@
       headers: { "content-type": "text/plain", "cache-control": "no-store" }
     });
   }
+  // Spotify's free web player shows ad slots and Premium upsell banners around
+  // the player. The worker already blocks Spotify's ad requests above; this
+  // small style hides the ad boxes, ad cards and Premium upsell prompts that
+  // remain, plus the "Advertisement" label in the now-playing bar. It leaves
+  // the player, library, search, footer and login controls alone: only precise
+  // Spotify hooks are used, so unrelated elements are never matched. Proxied
+  // hrefs are routed and percent-encoded by Scramjet, so the one href rule
+  // matches only the plain ref name, never a slash or equals sign. The style
+  // sits in the first cascade layer: important declarations in an earlier layer
+  // win, so these rules also beat Spotify's own @layer encore rules that use
+  // !important. It goes after <meta charset> so the encoding hint stays in the
+  // first 1024 bytes the HTML prescan reads, and before Spotify's stylesheet so
+  // its layer is declared first.
+  const SPOTIFY_HOST = "open.spotify.com";
+  const SPOTIFY_PAGE_STYLE = `<style id="seuss-spotify-hide-ads">
+@layer seuss-spotify-hide {
+  [data-testid="ad-slot-container"],
+  [data-testid="ad-container"],
+  [data-testid="ad-companion-card"],
+  [data-testid="ad-countdown-timer"],
+  [data-testid="ad-link"],
+  [data-testid="scroll-card-ad"],
+  [data-context-item-type="ad"],
+  [data-testid="context-item-info-ad-title"],
+  [data-testid="context-item-info-ad-subtitle"],
+  [data-testid="upgrade-button"],
+  [data-testid*="upsell" i],
+  [data-testid="signup-bar"],
+  a[href*="web_loggedin_upgrade_menu" i] {
+    display: none !important;
+  }
+}
+</style>`;
+  function patchSpotifyPage(html, page) {
+    if (page.hostname.toLowerCase() !== SPOTIFY_HOST) return html;
+    const charset = /<meta\b[^>]*\bcharset\s*=[^>]*>/i.exec(html);
+    const firstCss = /<link\b[^>]*\brel\s*=\s*["']?stylesheet\b|<style\b/i.exec(html);
+    let at = -1;
+    if (charset && (!firstCss || charset.index < firstCss.index)) at = charset.index + charset[0].length;
+    if (at < 0) {
+      const head = /<head\b[^>]*>/i.exec(html) || /<html\b[^>]*>/i.exec(html);
+      if (head) at = head.index + head[0].length;
+    }
+    if (at < 0) return SPOTIFY_PAGE_STYLE + html;
+    return html.slice(0, at) + SPOTIFY_PAGE_STYLE + html.slice(at);
+  }
   // A page that ships <base href="./"> resolves its build files against this
   // worker's flat routing prefix instead of its own folder, so a port that
   // stitches split parts 404s every one of them. The base only tells the page
@@ -629,7 +675,7 @@ patchBindGroup(window.GPUComputePassEncoder&&window.GPUComputePassEncoder.protot
     const page = encodedTarget(event.request.url);
     if (!page) return response;
     const html = await response.clone().text();
-    const patched = patchRetroraPage(patchGnMathPage(patchCrackPage(resolveBase(stripIntegrity(html), page), page), page), page);
+    const patched = patchSpotifyPage(patchRetroraPage(patchGnMathPage(patchCrackPage(resolveBase(stripIntegrity(html), page), page), page), page), page);
     if (patched === html) return response;
     const headers = new Headers(response.headers);
     // The body was decoded to text, so the encoded length no longer applies.

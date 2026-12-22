@@ -166,10 +166,16 @@ full-window frame, and `spotify.jsx` shows that frame in the Spotify window.
 
 - Sign in with a Spotify account inside the page.
 - The search worker (`public/search/sw.js`) blocks Spotify's first-party ad and
-tracking hosts and its known ad-audio paths before a request reaches the relay.
-Blocked audio gets a silent 1-second clip, so playback can continue past it.
-- Ads are blocked at the network level only. Spotify can change how it serves
-ads, and a free account may still show ad placeholders or ad-block notices.
+  tracking hosts and its known ad-audio paths before a request reaches the relay.
+  Blocked audio gets a silent 1-second clip, so playback can continue past it.
+- For `open.spotify.com` pages, the worker also adds a small style to the page
+  that hides the ad slots, ad cards and ad labels Spotify leaves behind, and its
+  Premium upgrade button, account-menu upgrade link, upsell banners and sign-up
+  bar. The style sits in the first CSS cascade layer, so its `!important` rules
+  win over Spotify's own Encore layer; the player, library, search, footer and
+  login controls stay.
+- Spotify can change its page markup at any time, so a selector may stop
+  matching after a redesign.
 
 The earlier self-contained player under `public/spotify/` (Apple Music previews
 and Spotify-login playback) was removed in favour of the proxied web player.
