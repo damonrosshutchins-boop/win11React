@@ -106,7 +106,20 @@ it is cached before Play when possible and several relay connections fetch it
 at once. Match art waits until those ranges are in flight so its asset work
 does not delay the world download. If range requests fail it falls back to one
 full request. If a direct game-file request fails, the worker falls back to
-the relay. Other Retrora pages keep the normal portal redirect.
+the relay. Other Retrora pages keep the normal portal redirect. The **cs2** Store
+game (CS2GO, `https://cs2go.3kh0.net/`) opens through the proxy player with no
+extra proxy change. The **gta5** Store game (`https://damon-gta5.pages.dev/`)
+also opens through the player, but the site normally relies on its own service
+worker to join split game files (`name.p000`, `name.p001`, ...), answer Range
+requests and serve its `POST /data/batch` reads. The search worker starts the
+proxied page in its local mode instead of the site worker setup
+(`patchGta5Page`) and provides those data endpoints itself (`gta5Response` in
+`public/search/sw.js`), reading the `.pNNN` pieces from the game site directly
+when CORS allows and through the relay when a direct fetch fails. The page,
+scripts and workers still load through the proxy. The proxy preloads
+`/data/manifest.json` into `game.js`, because the engine's manifest loader uses
+a synchronous XMLHttpRequest that the proxy runtime cannot serve. The game needs
+WebGPU and a recent Chrome or Edge.
 Games with a domain lock in their code, such as the X Trench Run embed on
 Miniplay, still fail through a proxy because they only run on their own host.
 

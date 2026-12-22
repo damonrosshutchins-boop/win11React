@@ -158,6 +158,30 @@
     }
   },
   {
+    "name": "cs2",
+    "icon": "img/icon/cs2.png",
+    "type": "game",
+    "data": {
+      "type": "IFrame",
+      "url": "https://cs2go.3kh0.net/",
+      "allowGamePermissions": true,
+      "desc": "CS2GO is a fan-made browser port of Counter-Strike 2 built on Three.js. It is in early beta and opens directly through the Store proxy player.\nPick PLAY from the menu to start a match. Dust II and Mirage are playable, with Vertigo, Nuke, Inferno and Cache available as early map previews. Hardware-accelerated Chrome or Edge is recommended. Skin customization needs WebGPU.",
+      "feat": "Fan-made Counter-Strike 2 browser port\nDust II and Mirage, plus early map previews\nOpens through the Store proxy player"
+    }
+  },
+  {
+    "name": "gta5",
+    "icon": "img/icon/gta5.png",
+    "type": "game",
+    "data": {
+      "type": "IFrame",
+      "url": "https://damon-gta5.pages.dev/",
+      "allowGamePermissions": true,
+      "desc": "Grand Theft Auto V web port that runs in the browser and opens through the Store proxy player. The game streams its data as you play, so the first load can take a while. It uses WebGPU, so use a recent Chrome or Edge with hardware acceleration.\nChoose Story Mode (Enter) to start from the Prologue, or Sandbox Mode (Space) and then 5 for the GTA V map or 6 for the GTA VI Map. Saves stay in your browser.",
+      "feat": "Grand Theft Auto V in the browser\nStory Mode and Sandbox Mode\nNeeds WebGPU and a recent Chrome or Edge"
+    }
+  },
+  {
     "name": "Games",
     "icon": "https://opengraph.githubassets.com/1/Carter54git/Ultimate-Catalog-Of-Web-Game-Ports",
     "type": "app",

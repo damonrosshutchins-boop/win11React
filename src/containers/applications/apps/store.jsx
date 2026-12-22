@@ -313,7 +313,14 @@ const DownPage = ({ action, apps }) => {
                 src={item.icon}
                 ext
               />
-              <div className="capitalize text-xs font-semibold">
+              <div
+                className="capitalize text-xs font-semibold"
+                style={
+                  item.name && item.name[0] !== item.name[0].toUpperCase()
+                    ? { textTransform: "none" }
+                    : undefined
+                }
+              >
                 {item.name}
               </div>
               <div className="capitalize text-xss text-gray-600">

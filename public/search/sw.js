@@ -667,6 +667,364 @@ patchBindGroup(window.GPUComputePassEncoder&&window.GPUComputePassEncoder.protot
       return null;
     }
   }
+  // GTA5: the game site runs its own service worker to join split files
+  // (name.p000, name.p001, ...), answer Range requests and serve POST
+  // /data/batch from them. A proxied page cannot register the site worker, and
+  // the split files exist only as pieces, so the proxy worker does that work
+  // here and starts the page in its local mode instead of its worker setup.
+  // Pieces come directly from the game site when the browser can fetch them
+  // (the site allows CORS), and go through the relay when direct fetch fails.
+  const GTA5_HOST = "damon-gta5.pages.dev";
+  const GTA5_ORIGIN = "https://" + GTA5_HOST;
+  const GTA5_PIECES_CACHE = "seuss-gta5-pieces-v1";
+  const GTA5_WHOLE_CACHE = "seuss-gta5-whole-v1";
+  const GTA5_MIME = {
+    ".bin": "application/octet-stream", ".cfg": "text/plain; charset=utf-8",
+    ".csv": "text/csv; charset=utf-8", ".dat": "application/octet-stream",
+    ".dll": "application/octet-stream", ".fxc": "application/octet-stream",
+    ".gfx": "application/octet-stream", ".html": "text/html; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8", ".json": "application/json; charset=utf-8",
+    ".meta": "application/octet-stream", ".ogg": "audio/ogg", ".png": "image/png",
+    ".rpf": "application/octet-stream", ".sps": "application/octet-stream",
+    ".svg": "image/svg+xml", ".txt": "text/plain; charset=utf-8",
+    ".wasm": "application/wasm", ".webp": "image/webp", ".woff": "font/woff",
+    ".xml": "application/xml; charset=utf-8", ".ymt": "application/octet-stream"
+  };
+  const GTA5_MEM_MAX = 96 * 1024 * 1024;
+  const gta5Mem = new Map();
+  const gta5Fetches = new Map();
+  let gta5MemBytes = 0;
+  let gta5Split = null, gta5SplitLoad = null;
+  let gta5Sizes = null, gta5SizesLoad = null;
+  function patchGta5Page(html, page) {
+    if (page.hostname.toLowerCase() !== GTA5_HOST) return html;
+    if (page.pathname !== "/" && page.pathname !== "/index.html") return html;
+    const local = /const\s+local\s*=\s*\[[^\]]*\]\.includes\([^;]*\)\s*;/;
+    if (!local.test(html)) {
+      console.warn("[Seuss proxy] GTA5 local-mode hook not found; the page may show the mirror error");
+      return html;
+    }
+    return html.replace(local, "const local = true; // Seuss proxy serves the game's split files");
+  }
+  function gta5Mime(path) {
+    const match = /\.[^./]+$/.exec(path);
+    return (match && GTA5_MIME[match[0].toLowerCase()]) || "application/octet-stream";
+  }
+  function gta5Url(path) {
+    return GTA5_ORIGIN + "/" + path.split("/").map(encodeURIComponent).join("/");
+  }
+  async function gta5Upstream(event, targetUrl) {
+    let lastError = null;
+    try {
+      const direct = await fetch(targetUrl, { mode: "cors", credentials: "omit", cache: "no-store" });
+      if (direct.ok) return direct;
+      lastError = new Error("HTTP " + direct.status);
+    } catch (error) {
+      lastError = error;
+    }
+    const routed = routedUrlFor(event.request.url, targetUrl);
+    if (routed) {
+      const response = await self.$scramjetController.route({
+        request: new Request(routed, { method: "GET", headers: { accept: "*/*" } }),
+        clientId: event.clientId || undefined
+      });
+      if (response && response.ok) return response;
+      lastError = new Error("relay HTTP " + (response && response.status));
+    }
+    throw lastError || new Error("Could not fetch " + targetUrl);
+  }
+  async function gta5ReadCache(cacheName, targetUrl) {
+    try {
+      const cache = await caches.open(cacheName);
+      const hit = await cache.match(targetUrl);
+      if (hit) return new Uint8Array(await hit.arrayBuffer());
+    } catch { /* cache unavailable */ }
+    return null;
+  }
+  async function gta5WriteCache(cacheName, targetUrl, bytes, contentType) {
+    if (bytes.byteLength > 64 * 1024 * 1024) return;
+    try {
+      const cache = await caches.open(cacheName);
+      await cache.put(targetUrl, new Response(bytes, {
+        headers: { "content-type": contentType || "application/octet-stream" }
+      }));
+    } catch { /* storage full or private mode: fetch again next time */ }
+  }
+  function gta5Remember(key, bytes) {
+    if (bytes.byteLength > 32 * 1024 * 1024) return bytes;
+    const old = gta5Mem.get(key);
+    if (old) {
+      gta5Mem.delete(key);
+      gta5MemBytes -= old.byteLength;
+    }
+    gta5Mem.set(key, bytes);
+    gta5MemBytes += bytes.byteLength;
+    while (gta5MemBytes > GTA5_MEM_MAX && gta5Mem.size > 1) {
+      const first = gta5Mem.entries().next().value;
+      gta5Mem.delete(first[0]);
+      gta5MemBytes -= first[1].byteLength;
+    }
+    return bytes;
+  }
+  async function gta5LoadJson(event, path) {
+    const targetUrl = gta5Url(path);
+    const cached = await gta5ReadCache(GTA5_WHOLE_CACHE, targetUrl);
+    if (cached) {
+      try { return JSON.parse(new TextDecoder().decode(cached)); } catch { /* refetch */ }
+    }
+    const response = await gta5Upstream(event, targetUrl);
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    await gta5WriteCache(GTA5_WHOLE_CACHE, targetUrl, bytes, "application/json; charset=utf-8");
+    return JSON.parse(new TextDecoder().decode(bytes));
+  }
+  function gta5SplitInfo(event) {
+    if (gta5Split) return Promise.resolve(gta5Split);
+    if (!gta5SplitLoad) {
+      gta5SplitLoad = gta5LoadJson(event, "split-files.json")
+        .then((json) => {
+          const files = new Map();
+          for (const [name, info] of Object.entries((json && json.files) || {})) {
+            if (Array.isArray(info) && info.length >= 2) {
+              files.set(name, [Number(info[0]), Number(info[1]), Number(info[2]) || 0]);
+            }
+          }
+          gta5Split = { files };
+          return gta5Split;
+        })
+        .finally(() => { gta5SplitLoad = null; });
+    }
+    return gta5SplitLoad;
+  }
+  function gta5DataSizes(event) {
+    if (gta5Sizes) return Promise.resolve(gta5Sizes);
+    if (!gta5SizesLoad) {
+      gta5SizesLoad = gta5LoadJson(event, "data/manifest.json")
+        .then((json) => {
+          const sizes = new Map();
+          for (const file of (json && json.files) || []) {
+            if (Array.isArray(file) && file.length >= 2) sizes.set(file[0], Number(file[1]));
+          }
+          gta5Sizes = sizes;
+          return sizes;
+        })
+        .finally(() => { gta5SizesLoad = null; });
+    }
+    return gta5SizesLoad;
+  }
+  async function gta5Bytes(event, path, cacheName) {
+    const targetUrl = gta5Url(path);
+    const key = cacheName + ":" + path;
+    const remembered = gta5Mem.get(key);
+    if (remembered) return gta5Remember(key, remembered);
+    const cached = await gta5ReadCache(cacheName, targetUrl);
+    if (cached) return gta5Remember(key, cached);
+    let pending = gta5Fetches.get(targetUrl);
+    if (!pending) {
+      pending = (async () => {
+        const response = await gta5Upstream(event, targetUrl);
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        await gta5WriteCache(cacheName, targetUrl, bytes, gta5Mime(path));
+        return bytes;
+      })().finally(() => { gta5Fetches.delete(targetUrl); });
+      gta5Fetches.set(targetUrl, pending);
+    }
+    return gta5Remember(key, await pending);
+  }
+  function gta5PieceBytes(event, rel, index) {
+    const path = rel + ".p" + String(index).padStart(3, "0");
+    return gta5Bytes(event, path, GTA5_PIECES_CACHE);
+  }
+  function gta5RangeFor(header, size) {
+    if (!header) return size > 0 ? { start: 0, end: size - 1, partial: false } : { start: 0, end: -1, partial: false };
+    if (!(size > 0)) return null;
+    const match = /^bytes=(\d*)-(\d*)$/i.exec(String(header).trim());
+    if (!match || (!match[1] && !match[2])) return null;
+    let start, end;
+    if (!match[1]) {
+      const suffix = Number(match[2]);
+      if (!(suffix > 0)) return null;
+      start = Math.max(0, size - suffix);
+      end = size - 1;
+    } else {
+      start = Number(match[1]);
+      end = match[2] ? Math.min(Number(match[2]), size - 1) : size - 1;
+    }
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end < start || start >= size) return null;
+    return { start, end, partial: true };
+  }
+  function gta5AssetHeaders(path, range, size) {
+    const headers = new Headers({
+      "Accept-Ranges": "bytes",
+      "Cache-Control": "no-store",
+      "Content-Type": gta5Mime(path),
+      "Content-Length": String(range.end >= range.start ? range.end - range.start + 1 : 0)
+    });
+    if (range.partial) headers.set("Content-Range", "bytes " + range.start + "-" + range.end + "/" + size);
+    return headers;
+  }
+  function gta5Stream(iterable) {
+    const iterator = iterable[Symbol.asyncIterator]();
+    return new ReadableStream({
+      async pull(controller) {
+        try {
+          const { done, value } = await iterator.next();
+          if (done) controller.close();
+          else if (value.byteLength) controller.enqueue(value);
+        } catch (error) {
+          controller.error(error);
+        }
+      },
+      async cancel() {
+        try { await iterator.return?.(); } catch { /* already closed */ }
+      }
+    });
+  }
+  async function* gta5IterateSplit(event, rel, info, start, end) {
+    const chunk = info[1];
+    const first = Math.floor(start / chunk), last = Math.floor(end / chunk);
+    for (let k = first; k <= last; k++) {
+      const bytes = await gta5PieceBytes(event, rel, k);
+      const pieceStart = k * chunk;
+      const from = Math.max(start, pieceStart) - pieceStart;
+      const to = Math.min(end + 1, pieceStart + bytes.byteLength) - pieceStart;
+      if (to > from) yield bytes.subarray(from, to);
+    }
+  }
+  async function* gta5IterateWhole(event, rel, start, end) {
+    const bytes = await gta5Bytes(event, rel, GTA5_WHOLE_CACHE);
+    const from = Math.min(start, bytes.byteLength);
+    const to = Math.min(end + 1, bytes.byteLength);
+    if (to > from) yield bytes.subarray(from, to);
+  }
+  async function* gta5IterateBatch(event, plan) {
+    for (const item of plan) {
+      if (!item.length) continue;
+      const end = item.start + item.length - 1;
+      if (item.info) yield* gta5IterateSplit(event, item.rel, item.info, item.start, end);
+      else yield* gta5IterateWhole(event, item.rel, item.start, end);
+    }
+  }
+  async function gta5ServeSplit(event, request, rel, info) {
+    const size = info[0];
+    const range = gta5RangeFor(request.headers.get("range"), size);
+    if (!range) {
+      return new Response(null, { status: 416, headers: {
+        "Accept-Ranges": "bytes", "Content-Range": "bytes */" + size, "Content-Length": "0"
+      } });
+    }
+    const headers = gta5AssetHeaders(rel, range, size);
+    const status = range.partial ? 206 : 200;
+    if (request.method === "HEAD" || range.end < range.start) return new Response(null, { status, headers });
+    return new Response(gta5Stream(gta5IterateSplit(event, rel, info, range.start, range.end)), { status, headers });
+  }
+  async function gta5ServeWhole(event, request, rel) {
+    const bytes = await gta5Bytes(event, rel, GTA5_WHOLE_CACHE);
+    const size = bytes.byteLength;
+    const range = gta5RangeFor(request.headers.get("range"), size);
+    if (!range) {
+      return new Response(null, { status: 416, headers: {
+        "Accept-Ranges": "bytes", "Content-Range": "bytes */" + size, "Content-Length": "0"
+      } });
+    }
+    const headers = gta5AssetHeaders(rel, range, size);
+    const status = range.partial ? 206 : 200;
+    if (request.method === "HEAD" || range.end < range.start) return new Response(null, { status, headers });
+    return new Response(bytes.subarray(range.start, range.end + 1), { status, headers });
+  }
+  async function gta5ServeBatch(event, request) {
+    let parsed;
+    try {
+      parsed = await request.json();
+      if (!Array.isArray(parsed) || parsed.length > 1000) throw new Error("Invalid batch");
+    } catch {
+      return new Response("Invalid data batch", { status: 400, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+    }
+    try {
+      const split = await gta5SplitInfo(event);
+      const sizes = await gta5DataSizes(event);
+      const plan = [], lengths = [];
+      let total = 0;
+      for (const run of parsed) {
+        if (!Array.isArray(run) || run.length !== 3) throw new Error("Invalid run");
+        const [name, rawStart, rawEnd] = run;
+        const start = Number(rawStart), end = Number(rawEnd);
+        if (typeof name !== "string" || !Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end < start) {
+          throw new Error("Invalid byte range");
+        }
+        const rel = "data/" + name;
+        const info = split.files.get(rel);
+        const size = info ? info[0] : sizes.get(name);
+        if (!Number.isFinite(size)) throw new Error("Unknown data file: " + name);
+        const length = Math.max(0, Math.min(end + 1, size) - start);
+        lengths.push(length);
+        total += length;
+        if (total > 128 * 1024 * 1024) throw new Error("Batch exceeds 128 MiB");
+        plan.push({ rel, info, start, length });
+      }
+      const headers = {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/octet-stream",
+        "X-Run-Lengths": lengths.join(",")
+      };
+      return new Response(gta5Stream(gta5IterateBatch(event, plan)), { status: 200, headers });
+    } catch (error) {
+      return new Response("Invalid data batch: " + (error && error.message ? error.message : error), {
+        status: 400, headers: { "Content-Type": "text/plain; charset=utf-8" }
+      });
+    }
+  }
+  // The engine's wasm_httpfs_manifest_js() loads /data/manifest.json with a
+  // synchronous XMLHttpRequest, which Scramjet's worker runtime cannot carry.
+  // The function reads globalThis.__httpfsManifest first, so preload the
+  // manifest bytes at the top of the proxied game.js (it is needed in every
+  // engine worker).
+  async function patchGta5Script(event, response) {
+    if (!response || !response.body) return response;
+    const page = encodedTarget(event.request.url);
+    if (!page || page.hostname.toLowerCase() !== GTA5_HOST ||
+      !/^\/b\/[^/]+\/game\.js$/i.test(page.pathname)) return response;
+    if (!/javascript/i.test(response.headers.get("content-type") || "")) return response;
+    const js = await response.clone().text();
+    if (js.includes("Seuss proxy GTA5 manifest")) return response;
+    const bytes = await gta5Bytes(event, "data/manifest.json", GTA5_WHOLE_CACHE);
+    const manifest = new TextDecoder().decode(bytes);
+    const preload = "/* Seuss proxy GTA5 manifest */;(function(){try{globalThis.__seussGta5ManifestBytes=new TextEncoder().encode(" +
+      JSON.stringify(manifest) + ");globalThis.__httpfsManifest=globalThis.__seussGta5ManifestBytes;}catch(e){}})();\n";
+    // wasm_httpfs_manifest_js clears __httpfsManifest after the first copy. Put
+    // the bytes back if the engine asks again, so it never falls back to the
+    // synchronous XHR that the proxy runtime cannot serve.
+    const postload = ";(function(){try{var orig=globalThis.wasm_httpfs_manifest_js;if(typeof orig==='function'&&orig.__seussWrapped!==true){var wrapped=function(buf,cap){try{if(globalThis.__httpfsManifest===undefined&&globalThis.__seussGta5ManifestBytes)globalThis.__httpfsManifest=globalThis.__seussGta5ManifestBytes;}catch(e){}return orig(buf,cap);};wrapped.__seussWrapped=true;globalThis.wasm_httpfs_manifest_js=wrapped;}}catch(e){}})();\n";
+    const patched = preload + js + postload;
+    const headers = new Headers(response.headers);
+    headers.delete("content-length");
+    headers.delete("content-encoding");
+    return new Response(patched, { status: response.status, statusText: response.statusText, headers });
+  }
+  async function gta5Response(event, target) {
+    const request = event.request;
+    const path = target.pathname;
+    if (path === "/data/batch") {
+      if (request.method !== "POST") return null;
+      return gta5ServeBatch(event, request);
+    }
+    if (request.method !== "GET" && request.method !== "HEAD") return null;
+    if (path.startsWith("/data/batchc/")) {
+      return new Response("Not found", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+    }
+    let rel;
+    try { rel = decodeURIComponent(path.slice(1)); } catch { rel = path.slice(1); }
+    const split = await gta5SplitInfo(event);
+    if (path.startsWith("/data/")) {
+      const info = split.files.get(rel);
+      if (info) return gta5ServeSplit(event, request, rel, info);
+      return gta5ServeWhole(event, request, rel);
+    }
+    if (path.startsWith("/b/")) {
+      const info = split.files.get(rel);
+      if (info) return gta5ServeSplit(event, request, rel, info);
+    }
+    return null;
+  }
   // Read the routed document through a clone so an untouched page keeps its
   // original body; only a page whose base or loader hook actually moved is rebuilt.
   async function rewriteBase(event, response) {
@@ -675,7 +1033,7 @@ patchBindGroup(window.GPUComputePassEncoder&&window.GPUComputePassEncoder.protot
     const page = encodedTarget(event.request.url);
     if (!page) return response;
     const html = await response.clone().text();
-    const patched = patchSpotifyPage(patchRetroraPage(patchGnMathPage(patchCrackPage(resolveBase(stripIntegrity(html), page), page), page), page), page);
+    const patched = patchSpotifyPage(patchGta5Page(patchRetroraPage(patchGnMathPage(patchCrackPage(resolveBase(stripIntegrity(html), page), page), page), page), page), page);
     if (patched === html) return response;
     const headers = new Headers(response.headers);
     // The body was decoded to text, so the encoded length no longer applies.
@@ -940,6 +1298,11 @@ patchBindGroup(window.GPUComputePassEncoder&&window.GPUComputePassEncoder.protot
       console.warn("[Seuss proxy] Retrora script patch skipped:", error);
     }
     try {
+      response = await patchGta5Script(event, response);
+    } catch (error) {
+      console.warn("[Seuss proxy] GTA5 script patch skipped:", error);
+    }
+    try {
       response = await rewriteBase(event, response);
     } catch (error) {
       console.warn("[Seuss proxy] Base resolution skipped:", error);
@@ -987,6 +1350,24 @@ patchBindGroup(window.GPUComputePassEncoder&&window.GPUComputePassEncoder.protot
       }
       if (self.$scramjetController.shouldRoute(event)) {
         const target = encodedTarget(event.request.url);
+        if (target && target.hostname.toLowerCase() === GTA5_HOST &&
+            (target.pathname === "/data/batch" || target.pathname.startsWith("/data/") ||
+             target.pathname.startsWith("/b/"))) {
+          event.respondWith((async () => {
+            try {
+              const handled = await gta5Response(event, target);
+              if (handled) return handled;
+            } catch (error) {
+              console.warn("[Seuss proxy] GTA5 data request failed:", target.pathname, error);
+              return new Response("GTA5 data request failed: " + (error && error.message ? error.message : error), {
+                status: 502,
+                headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }
+              });
+            }
+            return proxyResponse(event);
+          })());
+          return;
+        }
         if (target && target.hostname.toLowerCase() === CRACK_HOST &&
             /^\/(?:Build|StreamingAssets)\//.test(target.pathname)) {
           event.respondWith(serveCrackSplitFile(event, target));
