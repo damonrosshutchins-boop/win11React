@@ -685,24 +685,307 @@ patchBindGroup(window.GPUComputePassEncoder&&window.GPUComputePassEncoder.protot
   async function fetchDispatchData(event, target) {
     return fetchDirectRange(event, target, "Dispatch data");
   }
-  // R.E.P.O. (genizy/web-port repo) uses a Unity loader that first fetches its
-  // own site origin (location.origin) and parses the HTML. In a proxied page
-  // location.origin is still the worker origin, so that probe lands on the
-  // proxy root and the proxy refuses it as a same-origin request, which stops
-  // the loader before the build starts. Answer that one probe with a small HTML
-  // document so the loader continues to its framework, code and data files.
-  const REPO_HOST = "raw.githack.com";
-  const REPO_PAGE_PATH = "/genizy/web-port/main/repo/index.html";
-  const REPO_ORIGIN_FIX = '<script id="seuss-repo-origin-fix">(function(){try{var f=window.fetch;if(typeof f!=="function"||f.__seussRepoOrigin)return;var g=function(input,init){try{var u=typeof input==="string"?input:(input&&input.url)||"";var n=location.origin;var e=window.origin;if(u===n||u===n+"/"||(e&&(u===e||u===e+"/")))return Promise.resolve(new Response("<!doctype html><html><head></head><body></body></html>",{status:200,headers:{"Content-Type":"text/html; charset=utf-8"}}));}catch(err){}return f.apply(this,arguments);};g.__seussRepoOrigin=true;window.fetch=g;}catch(err){}})();<\/script>';
-  function patchRepoPage(html, page) {
-    if (page.hostname.toLowerCase() !== REPO_HOST || page.pathname.toLowerCase() !== REPO_PAGE_PATH) return html;
-    if (html.includes("seuss-repo-origin-fix")) return html;
-    const end = html.search(/<\/body>/i);
-    if (end < 0) {
-      console.warn("[Seuss proxy] R.E.P.O. page hook not found: </body>");
-      return html;
+  // R.E.P.O. (genizy/web-port repo) is a Unity WebGL build. Its page merges 19
+  // build parts into Blob URLs and then loads an obfuscated Unity loader.
+  // Through Scramjet that loader is far too slow: its self-defence code calls
+  // the Function constructor in a loop, and Scramjet's Function proxy rewrites
+  // every generated function (it compiles a fresh rewriter wasm over and over).
+  // raw.githubusercontent.com also serves the misnamed framework.js.gz as
+  // text/plain with nosniff, so the browser refuses to run it. For this one
+  // page, skip Scramjet: the worker answers the frame navigation with its own
+  // copy of the page that has no Scramjet runtime. The page's <base> points at
+  // "<frame>/repo/", and every file below that path (loader, framework, wasm and
+  // data parts, StreamingAssets probes) is served from raw.githubusercontent.com
+  // with the relay as fallback. The Unity loader then runs with native browser
+  // functions, and its scripts arrive with the right MIME types.
+  const REPO_RAW_BASE = "https://raw.githubusercontent.com/genizy/web-port/main/repo/";
+  const REPO_PARTS = { wasm: 3, data: 16 };
+  const REPO_STYLE = [
+    "body { padding: 0; margin: 0 }",
+    "#unity-container { position: absolute }",
+    "#unity-container.unity-desktop { left: 50%; top: 50%; transform: translate(-50%, -50%) }",
+    "#unity-container.unity-mobile { position: fixed; width: 100%; height: 100% }",
+    "#unity-canvas { background: #231F20 }",
+    ".unity-mobile #unity-canvas { width: 100%; height: 100% }",
+    "#unity-loading-bar { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: none }",
+    "#unity-logo { width: 154px; height: 130px; background: url('" + REPO_RAW_BASE + "TemplateData/unity-logo-dark.png') no-repeat center }",
+    "#unity-progress-bar-empty { width: 141px; height: 18px; margin-top: 10px; margin-left: 6.5px; background: url('" + REPO_RAW_BASE + "TemplateData/progress-bar-empty-dark.png') no-repeat center }",
+    "#unity-progress-bar-full { width: 0%; height: 18px; margin-top: 10px; background: url('" + REPO_RAW_BASE + "TemplateData/progress-bar-full-dark.png') no-repeat center }",
+    "#unity-warning { position: absolute; left: 50%; top: 5%; transform: translate(-50%); background: white; padding: 10px; display: none }",
+    "html, body { margin: 0; padding: 0; overflow: hidden; height: 100%; width: 100% }",
+    "#unity-container { width: 100%; height: 100%; position: fixed; top: 0; left: 0 }"
+  ].join("\n");
+  function isRepoPage(target) {
+    if (!target || target.protocol !== "https:") return false;
+    const host = target.hostname.toLowerCase();
+    if (host === "raw.githack.com" || host === "rawcdn.githack.com" || host === "raw.githubusercontent.com") {
+      return /^[/]genizy[/]web-port[/](?:main|master)[/]repo[/]index[.]html$/i.test(target.pathname);
     }
-    return html.slice(0, end) + REPO_ORIGIN_FIX + html.slice(end);
+    if (host === "cdn.jsdelivr.net" || host === "gcore.jsdelivr.net") {
+      return /^[/]gh[/]genizy[/]web-port@(?:main|master)[/]repo[/]index[.]html$/i.test(target.pathname);
+    }
+    return false;
+  }
+  // Map a Build path to the real repository file name, with part bounds checked.
+  function repoBuildFile(rel) {
+    const match = /^Build[/]NewestBuild[.](loader[.]js|framework[.]js[.]gz|(wasm|data)[.]gz[.]part(\d+))$/i.exec(rel);
+    if (!match) return null;
+    if (/^loader/i.test(match[1])) return "NewestBuild.loader.js";
+    if (/^framework/i.test(match[1])) return "NewestBuild.framework.js.gz";
+    const kind = match[2].toLowerCase();
+    const part = Number(match[3]);
+    if (!Number.isInteger(part) || part < 1 || part > REPO_PARTS[kind]) return null;
+    return "NewestBuild." + kind + ".gz.part" + part;
+  }
+  // Return the file path below the R.E.P.O. <base> for a same-origin request
+  // shaped like <root>/scramjet/<window>/<frame>/repo/<path>.
+  function repoRelativePath(pathname) {
+    const marker = "/scramjet/";
+    const at = pathname.indexOf(marker);
+    if (at < 0) return null;
+    const parts = pathname.slice(at + marker.length).split("/");
+    if (parts.length < 4 || parts[2] !== "repo") return null;
+    let rel;
+    try { rel = decodeURIComponent(parts.slice(3).join("/")); } catch { return null; }
+    if (!rel || rel.startsWith("/") || rel.includes("\\")) return null;
+    if (rel.split("/").some((part) => !part || part === "." || part === "..")) return null;
+    return rel;
+  }
+  async function repoAssetResponse(event, rel) {
+    const request = event.request;
+    if (request.method !== "GET" && request.method !== "HEAD") return null;
+    const build = repoBuildFile(rel);
+    const path = build ? "Build/" + build : rel.split("/").map(encodeURIComponent).join("/");
+    const upstream = REPO_RAW_BASE + path;
+    const script = /[.](?:js|js[.]gz)$/i.test(build || rel);
+    const notFound = () => new Response("Not found", {
+      status: 404,
+      headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }
+    });
+    let response = null;
+    if (!(request.signal && request.signal.aborted)) {
+      try {
+        const direct = await fetch(upstream, {
+          method: request.method,
+          credentials: "omit",
+          cache: "no-store",
+          signal: request.signal
+        });
+        if (direct.ok) response = direct;
+        else if (direct.status === 404) {
+          try { await direct.body?.cancel(); } catch { /* no body */ }
+          return notFound();
+        } else try { await direct.body?.cancel(); } catch { /* no body */ }
+      } catch (error) {
+        if (request.signal?.aborted || error?.name === "AbortError") {
+          return new Response(null, { status: 499 });
+        }
+      }
+    }
+    if (!response) {
+      // raw.githubusercontent.com may be blocked on some networks; fetch the
+      // same file through the frame's relay route.
+      const url = new URL(request.url);
+      const at = url.pathname.indexOf("/repo/");
+      const prefix = at > 0 ? url.origin + url.pathname.slice(0, at + 1) : "";
+      const routed = prefix.includes("/scramjet/") ? prefix + encodeURIComponent(upstream) : "";
+      if (routed) {
+        try {
+          const relayed = await self.$scramjetController.route({
+            request: new Request(routed, { method: "GET", headers: { accept: "*/*" } }),
+            clientId: event.clientId || undefined
+          });
+          if (relayed && relayed.ok) response = relayed;
+          else if (relayed && relayed.status === 404) {
+            try { await relayed.body?.cancel(); } catch { /* no body */ }
+            return notFound();
+          } else if (relayed) try { await relayed.body?.cancel(); } catch { /* no body */ }
+        } catch (error) {
+          console.warn("[Seuss proxy] R.E.P.O. relay fetch failed:", rel, error);
+        }
+      }
+    }
+    if (!response) {
+      console.warn("[Seuss proxy] R.E.P.O. file unavailable:", rel);
+      return new Response("R.E.P.O. file is not available: " + rel, {
+        status: 502,
+        headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }
+      });
+    }
+    return new Response(request.method === "HEAD" ? null : response.body, {
+      status: 200,
+      headers: {
+        "Content-Type": script ? "application/javascript; charset=utf-8" : "application/octet-stream",
+        "Cache-Control": "no-store"
+      }
+    });
+  }
+  function repoPageHtml(baseUrl) {
+    return `<!DOCTYPE html>
+<html lang="en-us">
+<head>
+<base href="${baseUrl}">
+<meta charset="utf-8">
+<title>Unity WebGL Player | R.E.P.O</title>
+<style>
+${REPO_STYLE}
+</style>
+<script>/* readFrame() in search-client.js treats same-origin HTML without $scramjet as a lost route; this page is intentional. */ window.$scramjet = window.$scramjet || { repoFastPath: true };</script>
+</head>
+<body>
+<div id="loading-text" style="color: black; font-family: cursive; font-size: 48px; text-align: center; margin-top: 20px;">LOADING...</div>
+<div id="unity-container" class="unity-desktop" hidden>
+<canvas id="unity-canvas" tabindex="-1"></canvas>
+<div id="unity-loading-bar">
+<div id="unity-logo"></div>
+<div id="unity-progress-bar-empty">
+<div id="unity-progress-bar-full"></div>
+</div>
+</div>
+<div id="unity-warning"> </div>
+</div>
+<script>
+var container = document.querySelector("#unity-container");
+var canvas = document.querySelector("#unity-canvas");
+var loadingBar = document.querySelector("#unity-loading-bar");
+var progressBarFull = document.querySelector("#unity-progress-bar-full");
+var warningBanner = document.querySelector("#unity-warning");
+var loadingText = document.querySelector("#loading-text");
+var partsDone = 0;
+var partsTotal = ${REPO_PARTS.wasm + REPO_PARTS.data};
+
+function unityShowBanner(msg, type) {
+  function updateBannerVisibility() {
+    warningBanner.style.display = warningBanner.children.length ? "block" : "none";
+  }
+  var div = document.createElement("div");
+  div.innerHTML = msg;
+  warningBanner.appendChild(div);
+  if (type == "error") div.style = "background: red; padding: 10px;";
+  else if (type == "warning") {
+    div.style = "background: yellow; padding: 10px;";
+    setTimeout(function () {
+      warningBanner.removeChild(div);
+      updateBannerVisibility();
+    }, 5000);
+  }
+  updateBannerVisibility();
+}
+
+function mergeFiles(fileParts) {
+  return new Promise(function (resolve, reject) {
+    var buffers = [];
+    function fetchPart(index) {
+      if (index >= fileParts.length) {
+        resolve(URL.createObjectURL(new Blob(buffers)));
+        return;
+      }
+      var attempt = 0;
+      function tryFetch() {
+        fetch(fileParts[index], { cache: "no-store" }).then(function (response) {
+          if (!response.ok) throw new Error("HTTP " + response.status);
+          return response.arrayBuffer();
+        }).then(function (data) {
+          if (!data || !data.byteLength) throw new Error("Empty part");
+          buffers.push(data);
+          partsDone++;
+          loadingText.textContent = "LOADING... " + partsDone + " / " + partsTotal;
+          fetchPart(index + 1);
+        }).catch(function (error) {
+          attempt++;
+          if (attempt >= 5) { reject(error); return; }
+          console.warn("[R.E.P.O.] retrying " + fileParts[index] + " (" + attempt + ")", error);
+          setTimeout(tryFetch, 500 * attempt);
+        });
+      }
+      tryFetch();
+    }
+    fetchPart(0);
+  });
+}
+
+function getParts(file, start, end) {
+  var parts = [];
+  for (var i = start; i <= end; i++) parts.push(file + ".part" + i);
+  return parts;
+}
+
+Promise.all([
+  mergeFiles(getParts("Build/NewestBuild.wasm.gz", 1, ${REPO_PARTS.wasm})),
+  mergeFiles(getParts("Build/NewestBuild.data.gz", 1, ${REPO_PARTS.data}))
+]).then(function (urls) {
+  var wasmUrl = urls[0];
+  var dataUrl = urls[1];
+  container.hidden = false;
+  var buildUrl = "Build";
+  var loaderUrl = buildUrl + "/NewestBuild.loader.js";
+  var config = {
+    dataUrl: dataUrl,
+    frameworkUrl: buildUrl + "/NewestBuild.framework.js.gz",
+    codeUrl: wasmUrl,
+    streamingAssetsUrl: "StreamingAssets",
+    companyName: "Stupid Game",
+    productName: "R.E.P.O",
+    productVersion: "0.1"
+  };
+  if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
+    var meta = document.createElement("meta");
+    meta.name = "viewport";
+    meta.content = "width=device-width, height=device-height, initial-scale=1.0, user-scalable=no, shrink-to-fit=yes";
+    document.getElementsByTagName("head")[0].appendChild(meta);
+    container.className = "unity-mobile";
+    canvas.className = "unity-mobile";
+  } else {
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      canvas.style.width = window.innerWidth + "px";
+      canvas.style.height = window.innerHeight + "px";
+    }
+    resizeCanvas();
+    window.addEventListener("resize", resizeCanvas);
+  }
+  loadingBar.style.display = "block";
+  var script = document.createElement("script");
+  script.src = loaderUrl;
+  script.onload = function () {
+    createUnityInstance(canvas, config, function (progress) {
+      progressBarFull.style.width = 100 * progress + "%";
+    }).then(function (unityInstance) {
+      loadingBar.style.display = "none";
+      if (loadingText) loadingText.remove();
+    }).catch(function (message) {
+      loadingText.textContent = "R.E.P.O. failed to start: " + message;
+      loadingText.style.fontSize = "24px";
+      loadingBar.style.display = "none";
+      console.error(message);
+    });
+  };
+  script.onerror = function () {
+    loadingText.textContent = "Could not load the game loader.";
+    loadingText.style.fontSize = "24px";
+    loadingBar.style.display = "none";
+  };
+  document.body.appendChild(script);
+}).catch(function (error) {
+  loadingText.textContent = "Could not load R.E.P.O.: " + (error && error.message ? error.message : error);
+  loadingText.style.fontSize = "24px";
+  console.error(error);
+});
+<\/script>
+</body>
+</html>`;
+  }
+  function repoPageResponse(event) {
+    const baseUrl = new URL("./repo/", event.request.url).href;
+    const response = new Response(repoPageHtml(baseUrl), {
+      status: 200,
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "no-store"
+      }
+    });
+    return withIsolation(response);
   }
   // PEAK's hosted page on truffled.lol (also embedded by the wasm.rip wrapper
   // page) still points its CDN base at the old wasmdotrip/Peak-Port repo, which
@@ -1380,7 +1663,7 @@ patchBindGroup(window.GPUComputePassEncoder&&window.GPUComputePassEncoder.protot
     const page = encodedTarget(event.request.url);
     if (!page) return response;
     const html = await response.clone().text();
-    const patched = patchRepoPage(patchPeakPage(patchBackroomsPage(patchSpotifyPage(patchGta5Page(patchRetroraPage(patchGnMathPage(patchCrackPage(resolveBase(stripIntegrity(html), page), page), page), page), page), page), page), page), page);
+    const patched = patchPeakPage(patchBackroomsPage(patchSpotifyPage(patchGta5Page(patchRetroraPage(patchGnMathPage(patchCrackPage(resolveBase(stripIntegrity(html), page), page), page), page), page), page), page), page);
     if (patched === html) return response;
     const headers = new Headers(response.headers);
     // The body was decoded to text, so the encoded length no longer applies.
@@ -1699,6 +1982,24 @@ patchBindGroup(window.GPUComputePassEncoder&&window.GPUComputePassEncoder.protot
             })
         );
         return;
+      }
+      // R.E.P.O. fast path: the game page is served without the Scramjet
+      // runtime, and its Build files come from the worker under the frame path.
+      if (event.request.mode === "navigate") {
+        const pageTarget = encodedTarget(event.request.url);
+        if (pageTarget && isRepoPage(pageTarget)) {
+          event.respondWith(repoPageResponse(event));
+          return;
+        }
+      }
+      if ((event.request.method === "GET" || event.request.method === "HEAD") &&
+          probeUrl.origin === self.location.origin &&
+          probeUrl.pathname.startsWith(root.pathname)) {
+        const repoRel = repoRelativePath(probeUrl.pathname);
+        if (repoRel) {
+          event.respondWith(repoAssetResponse(event, repoRel));
+          return;
+        }
       }
       if (self.$scramjetController.shouldRoute(event)) {
         const target = encodedTarget(event.request.url);

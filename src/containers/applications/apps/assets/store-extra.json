@@ -225,7 +225,7 @@
       "type": "IFrame",
       "url": "https://raw.githack.com/genizy/web-port/main/repo/index.html",
       "allowGamePermissions": true,
-      "desc": "R.E.P.O. is a co-op horror game by semiwork, running as a Unity WebGL port in your browser. It opens through the Store proxy player.\nThe page downloads about 370 MB of split game files before the build starts, so wait on the LOADING... screen; then the Unity logo and progress bar show while the WebAssembly code and game data load. Use a desktop browser with hardware acceleration and wait for the loading bar to finish. Online co-op is not available through the proxy.",
+      "desc": "R.E.P.O. is a co-op horror game by semiwork, running as a Unity WebGL port in your browser. It opens through the Store proxy player.\nThe page downloads about 370 MB of split game files before the build starts, so wait on the LOADING... screen; then the Unity logo and progress bar show while the WebAssembly code and game data load. Use a desktop browser with hardware acceleration and wait for the loading bar to finish. Choose SINGLEPLAYER on the title menu to start the game. Online co-op is not available through the proxy.",
       "feat": "Unity WebGL port of R.E.P.O.\nAbout 370 MB on first load\nOpens through the Store proxy player"
     }
   },

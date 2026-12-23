@@ -171,17 +171,22 @@ The **R.E.P.O.** Store game
 (`https://raw.githack.com/genizy/web-port/main/repo/index.html`) is a Unity WebGL
 port from the `repo/` folder of `genizy/web-port`. Its page carries a jsDelivr
 `<base>` for that repository, which is over jsDelivr's size limit and is
-blocked for the `genizy` user; the worker's jsDelivr fallback sends the 19 split
-build parts (`NewestBuild.wasm.gz` 3 parts, `NewestBuild.data.gz` 16 parts, about
-370 MB) to raw.githack instead. The page merges the parts into Blob URLs. The
-Unity loader first fetches `location.origin` and parses the HTML; in a proxied
-page `location.origin` is still the worker origin, so the proxy refuses that
-request as same-origin and logs an uncaught error. `patchRepoPage` in
-`public/search/sw.js` adds a small fetch wrapper to the page that answers that
-one origin probe with an empty HTML document, so the loader gets a normal
-response and continues to its framework, wasm and data files. The first load is large and the Unity progress
-bar moves slowly on software rendering; use a desktop browser with hardware
-acceleration. Online co-op is not available through the proxy.
+blocked for the `genizy` user, so the build files come from
+raw.githubusercontent.com instead. The page normally merges 19 split build parts
+(`NewestBuild.wasm.gz` 3 parts, `NewestBuild.data.gz` 16 parts, about 370 MB) into
+Blob URLs and then loads an obfuscated Unity loader. Through Scramjet that
+loader is far too slow: its self-defence code calls the `Function` constructor
+in a loop, and Scramjet's `Function` proxy rewrites every generated function.
+The raw host also sends the misnamed `NewestBuild.framework.js.gz` as
+`text/plain` with `nosniff`, so the browser refuses to run it. For this page,
+`public/search/sw.js` skips Scramjet: it answers the frame navigation with its
+own copy of the page, which has no Scramjet runtime, and serves the loader,
+framework and 19 parts under the frame path from raw.githubusercontent.com,
+with the relay as fallback. The loader then gets the right JavaScript MIME
+types and native browser functions. The page shows `LOADING... n / 19` while the
+parts download (about 20-40 seconds on a fast connection), then the Unity
+progress bar, then the title menu. Choose SINGLEPLAYER to start; online co-op
+is not available through the proxy.
 The **Stardew Valley** Store game
 (`https://raw.githack.com/degloved-net/stardew-wasm/main/index.html`) is a .NET 9
 WebAssembly port. The author's play link on degloved.net is behind an Anubis
