@@ -685,6 +685,41 @@ patchBindGroup(window.GPUComputePassEncoder&&window.GPUComputePassEncoder.protot
   async function fetchDispatchData(event, target) {
     return fetchDirectRange(event, target, "Dispatch data");
   }
+  // R.E.P.O. (genizy/web-port repo) uses a Unity loader that first fetches its
+  // own site origin (location.origin) and parses the HTML. In a proxied page
+  // location.origin is still the worker origin, so that probe lands on the
+  // proxy root and the proxy refuses it as a same-origin request, which stops
+  // the loader before the build starts. Answer that one probe with a small HTML
+  // document so the loader continues to its framework, code and data files.
+  const REPO_HOST = "raw.githack.com";
+  const REPO_PAGE_PATH = "/genizy/web-port/main/repo/index.html";
+  const REPO_ORIGIN_FIX = '<script id="seuss-repo-origin-fix">(function(){try{var f=window.fetch;if(typeof f!=="function"||f.__seussRepoOrigin)return;var g=function(input,init){try{var u=typeof input==="string"?input:(input&&input.url)||"";var n=location.origin;var e=window.origin;if(u===n||u===n+"/"||(e&&(u===e||u===e+"/")))return Promise.resolve(new Response("<!doctype html><html><head></head><body></body></html>",{status:200,headers:{"Content-Type":"text/html; charset=utf-8"}}));}catch(err){}return f.apply(this,arguments);};g.__seussRepoOrigin=true;window.fetch=g;}catch(err){}})();<\/script>';
+  function patchRepoPage(html, page) {
+    if (page.hostname.toLowerCase() !== REPO_HOST || page.pathname.toLowerCase() !== REPO_PAGE_PATH) return html;
+    if (html.includes("seuss-repo-origin-fix")) return html;
+    const end = html.search(/<\/body>/i);
+    if (end < 0) {
+      console.warn("[Seuss proxy] R.E.P.O. page hook not found: </body>");
+      return html;
+    }
+    return html.slice(0, end) + REPO_ORIGIN_FIX + html.slice(end);
+  }
+  // PEAK's hosted page on truffled.lol (also embedded by the wasm.rip wrapper
+  // page) still points its CDN base at the old wasmdotrip/Peak-Port repo, which
+  // was removed. The port now lives in AlexBoops/peak-port; rewrite the CDN
+  // base so the page loads its build from the current repository.
+  const PEAK_OLD_CDN = "https://cdn.jsdelivr.net/gh/wasmdotrip/Peak-Port@main";
+  const PEAK_NEW_CDN = "https://cdn.jsdelivr.net/gh/AlexBoops/peak-port@main";
+  function patchPeakPage(html, page) {
+    if (page.hostname.toLowerCase() !== "truffled.lol" || !/^\/games\/peak\/index\.html$/i.test(page.pathname)) return html;
+    let patched = html;
+    if (patched.includes(PEAK_OLD_CDN)) patched = patched.split(PEAK_OLD_CDN).join(PEAK_NEW_CDN);
+    patched = patched.replace(/wasmdotrip%2FPeak-Port%40main/gi, "AlexBoops%2Fpeak-port%40main");
+    if (patched === html && !html.includes(PEAK_NEW_CDN)) {
+      console.warn("[Seuss proxy] PEAK CDN hook not found; the game may fail to load its build");
+    }
+    return patched;
+  }
   // Escape the Backrooms is an Unreal Engine WebAssembly port whose page loads
   // 18 wasm parts at the same time and starts the game's online WebWorks lobby
   // through a relay host the proxy cannot reach. Through the proxy, open the
@@ -1282,6 +1317,36 @@ patchBindGroup(window.GPUComputePassEncoder&&window.GPUComputePassEncoder.protot
     headers.delete("content-encoding");
     return new Response(patched, { status: response.status, statusText: response.statusText, headers });
   }
+  // Scramjet removes `debugger` statements from the JavaScript it rewrites.
+  // The .NET 9 WebAssembly runtime used by Stardew Valley contains
+  // `if (...) debugger}` in its runtime module; removing `debugger` leaves
+  // `if (...)}`, which is invalid JavaScript, so the game stops with
+  // "Unexpected token '}'". Put the `debugger` back in the rewritten module.
+  function isStardewRuntimeScript(target) {
+    if (!target || target.protocol !== "https:") return false;
+    const host = target.hostname.toLowerCase();
+    const path = target.pathname;
+    if (host === "raw.githack.com") {
+      return /^\/degloved-net\/stardew-wasm\/(?:main|master)\/_framework\/dotnet\.runtime\.[^/]+\.js$/i.test(path);
+    }
+    if (host === "cdn.jsdelivr.net") {
+      return /^\/gh\/degloved-net\/stardew-wasm@(?:main|master)\/_framework\/dotnet\.runtime\.[^/]+\.js$/i.test(path);
+    }
+    return false;
+  }
+  async function patchStardewScript(event, response) {
+    if (!response || !response.body) return response;
+    const page = encodedTarget(event.request.url);
+    if (!isStardewRuntimeScript(page)) return response;
+    if (!/javascript/i.test(response.headers.get("content-type") || "")) return response;
+    const js = await response.clone().text();
+    const patched = js.replace(/,globalThis\.dotnetDebugger\)\}/g, ",globalThis.dotnetDebugger)debugger}");
+    if (patched === js) return response;
+    const headers = new Headers(response.headers);
+    headers.delete("content-length");
+    headers.delete("content-encoding");
+    return new Response(patched, { status: response.status, statusText: response.statusText, headers });
+  }
   async function gta5Response(event, target) {
     const request = event.request;
     const path = target.pathname;
@@ -1315,7 +1380,7 @@ patchBindGroup(window.GPUComputePassEncoder&&window.GPUComputePassEncoder.protot
     const page = encodedTarget(event.request.url);
     if (!page) return response;
     const html = await response.clone().text();
-    const patched = patchBackroomsPage(patchSpotifyPage(patchGta5Page(patchRetroraPage(patchGnMathPage(patchCrackPage(resolveBase(stripIntegrity(html), page), page), page), page), page), page), page);
+    const patched = patchRepoPage(patchPeakPage(patchBackroomsPage(patchSpotifyPage(patchGta5Page(patchRetroraPage(patchGnMathPage(patchCrackPage(resolveBase(stripIntegrity(html), page), page), page), page), page), page), page), page), page);
     if (patched === html) return response;
     const headers = new Headers(response.headers);
     // The body was decoded to text, so the encoded length no longer applies.
@@ -1583,6 +1648,11 @@ patchBindGroup(window.GPUComputePassEncoder&&window.GPUComputePassEncoder.protot
       response = await patchGta5Script(event, response);
     } catch (error) {
       console.warn("[Seuss proxy] GTA5 script patch skipped:", error);
+    }
+    try {
+      response = await patchStardewScript(event, response);
+    } catch (error) {
+      console.warn("[Seuss proxy] Stardew script patch skipped:", error);
     }
     try {
       response = await rewriteBase(event, response);

@@ -167,6 +167,41 @@ choose Story Mode, type a save name in the lobby, then choose Start game.
 Online co-op invites are not available through the proxy.
 Games with a domain lock in their code, such as the X Trench Run embed on
 Miniplay, still fail through a proxy because they only run on their own host.
+The **R.E.P.O.** Store game
+(`https://raw.githack.com/genizy/web-port/main/repo/index.html`) is a Unity WebGL
+port from the `repo/` folder of `genizy/web-port`. Its page carries a jsDelivr
+`<base>` for that repository, which is over jsDelivr's size limit and is
+blocked for the `genizy` user; the worker's jsDelivr fallback sends the 19 split
+build parts (`NewestBuild.wasm.gz` 3 parts, `NewestBuild.data.gz` 16 parts, about
+370 MB) to raw.githack instead. The page merges the parts into Blob URLs. The
+Unity loader first fetches `location.origin` and parses the HTML; in a proxied
+page `location.origin` is still the worker origin, so the proxy refuses that
+request as same-origin and logs an uncaught error. `patchRepoPage` in
+`public/search/sw.js` adds a small fetch wrapper to the page that answers that
+one origin probe with an empty HTML document, so the loader gets a normal
+response and continues to its framework, wasm and data files. The first load is large and the Unity progress
+bar moves slowly on software rendering; use a desktop browser with hardware
+acceleration. Online co-op is not available through the proxy.
+The **Stardew Valley** Store game
+(`https://raw.githack.com/degloved-net/stardew-wasm/main/index.html`) is a .NET 9
+WebAssembly port. The author's play link on degloved.net is behind an Anubis
+anti-bot gate that the relay cannot pass, so the Store opens the `main` branch
+page from the repository instead. The page offers "Play without music" (about
+64 MB) or "Play with music" (about 540 MB), downloads the `Content.tar` parts,
+caches them in browser storage and loads `_framework/dotnet.js`. Scramjet
+removes `debugger` statements from the JavaScript it rewrites; the runtime
+module `_framework/dotnet.runtime.*.js` contains `if (...) debugger}`, so the
+removal leaves invalid JavaScript and the game fails with
+`SyntaxError: Unexpected token '}'`. `patchStardewScript` in
+`public/search/sw.js` puts the `debugger` back in that rewritten module. After
+the content download and cache steps, the game reaches its title screen.
+The **PEAK** Store game (`https://wasm.rip/files/peak/PEAK.html`) is a Unity
+WebGL port. The wasm.rip page embeds the hosted page on truffled.lol with a
+`cdn=` value that points at the removed `wasmdotrip/Peak-Port` repository. The
+port now lives in `AlexBoops/peak-port`, so `patchPeakPage` in
+`public/search/sw.js` rewrites the old CDN base in the embedded page to the
+current repository. Choose PLAY OFFLINE on the title menu; online lobbies are
+not available through the proxy.
 
 #### Games app (this fork)
 

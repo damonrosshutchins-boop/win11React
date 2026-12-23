@@ -218,6 +218,42 @@
     }
   },
   {
+    "name": "R.E.P.O.",
+    "icon": "img/icon/repo.png",
+    "type": "game",
+    "data": {
+      "type": "IFrame",
+      "url": "https://raw.githack.com/genizy/web-port/main/repo/index.html",
+      "allowGamePermissions": true,
+      "desc": "R.E.P.O. is a co-op horror game by semiwork, running as a Unity WebGL port in your browser. It opens through the Store proxy player.\nThe page downloads about 370 MB of split game files before the build starts, so wait on the LOADING... screen; then the Unity logo and progress bar show while the WebAssembly code and game data load. Use a desktop browser with hardware acceleration and wait for the loading bar to finish. Online co-op is not available through the proxy.",
+      "feat": "Unity WebGL port of R.E.P.O.\nAbout 370 MB on first load\nOpens through the Store proxy player"
+    }
+  },
+  {
+    "name": "Stardew Valley",
+    "icon": "img/icon/stardew.png",
+    "type": "game",
+    "data": {
+      "type": "IFrame",
+      "url": "https://raw.githack.com/degloved-net/stardew-wasm/main/index.html",
+      "allowGamePermissions": true,
+      "desc": "Stardew Valley is the farming life sim by ConcernedApe, running as a .NET WebAssembly port in your browser. It opens through the Store proxy player.\nChoose Play without music (~64 MB) or Play with music (~540 MB) on the Download options screen, then wait while the game content downloads, caches and loads. The game keeps its content in browser storage, so later loads are faster. Click NEW to start a farm or LOAD to continue a saved farm. Use WASD to move and the mouse to use tools and open menus.",
+      "feat": "Browser port of Stardew Valley\nPlay without music (~64 MB) or with music (~540 MB)\nOpens through the Store proxy player"
+    }
+  },
+  {
+    "name": "PEAK",
+    "icon": "img/icon/peak.png",
+    "type": "game",
+    "data": {
+      "type": "IFrame",
+      "url": "https://wasm.rip/files/peak/PEAK.html",
+      "allowGamePermissions": true,
+      "desc": "PEAK is a co-op climbing game by Aggro Crab and Landfall, running as a Unity WebGL port in your browser. It opens through the Store proxy player.\nThe page downloads about 243 MB of game data, then loads the title menu. Choose PLAY OFFLINE to climb without a lobby; online multiplayer is not available through the proxy. Use WASD to move, Space to jump, the mouse to look around and E to interact.",
+      "feat": "Unity WebGL port of PEAK\nPlay offline solo through the proxy\nAbout 243 MB on first load"
+    }
+  },
+  {
     "name": "Games",
     "icon": "https://opengraph.githubassets.com/1/Carter54git/Ultimate-Catalog-Of-Web-Game-Ports",
     "type": "app",
