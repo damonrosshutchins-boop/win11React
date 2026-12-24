@@ -208,6 +208,22 @@ port now lives in `AlexBoops/peak-port`, so `patchPeakPage` in
 current repository. Choose PLAY OFFLINE on the title menu; online lobbies are
 not available through the proxy.
 
+The **Cuphead** Store game (`https://wasm.rip/files/cuphead/index.html`) is a
+Unity WebGL port from `woahhcrackers/CupheadWeb`. Its page merges 26 data parts
+(50 MB each, about 1.3 GB in total) and the wasm file into Blob URLs, then loads
+the loader, framework and build from raw.githubusercontent.com. The original
+page probes each part with HEAD requests, fetches all 26 parts at the same time,
+has no progress display and shows two alert boxes. Through the relay the
+parallel part downloads fail mid-transfer. For this page, `public/search/sw.js`
+skips Scramjet: it answers the frame navigation with its own copy of the page,
+which has no Scramjet runtime, shows `LOADING... n / 27` while it downloads the
+parts one at a time with retries, and serves the loader, framework, wasm and
+parts below `<frame>/cuphead/` from raw.githubusercontent.com with the JavaScript
+and wasm MIME types that raw.githubusercontent.com does not send, with the
+relay as fallback. One part at a time keeps the relay fallback stable; three
+parallel relay downloads stalled. Afterwards the Unity progress bar shows, then
+the title menu.
+
 #### Games app (this fork)
 
 A Store app named **Games** (`src/containers/applications/apps/assets/store-extra.json`)

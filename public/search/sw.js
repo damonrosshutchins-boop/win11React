@@ -987,6 +987,333 @@ Promise.all([
     });
     return withIsolation(response);
   }
+  // Cuphead (the wasm.rip wrapper page) is a 1.3 GB Unity WebGL build from
+  // woahhcrackers/CupheadWeb, served by raw.githubusercontent.com as 26 split
+  // 50 MB data parts, one wasm file, a loader and a framework script. The page
+  // normally probes each part with HEAD requests, fetches all 26 parts at the
+  // same time through the proxy relay, has no progress display and shows two
+  // alert boxes. Through the relay the parallel part downloads fail mid-transfer.
+  // raw.githubusercontent.com also serves the loader and framework as text/plain
+  // with nosniff, so a page served without the Scramjet rewriter must return
+  // them with JavaScript MIME types. For this page, skip Scramjet like R.E.P.O.:
+  // the worker answers the frame navigation with its own copy of the page, which
+  // has no Scramjet runtime, shows progress, downloads the parts one at a time
+  // with retries, and loads every file below "<frame>/cuphead/" from
+  // raw.githubusercontent.com with the right MIME types and the relay as
+  // fallback. One part at a time keeps memory use low and keeps the relay
+  // fallback stable; three parallel relay downloads stalled after the first
+  // three parts.
+  const CUPHEAD_RAW_BASE = "https://raw.githubusercontent.com/woahhcrackers/CupheadWeb/main/";
+  const CUPHEAD_DATA_PARTS = 26;
+  const CUPHEAD_STYLE = [
+    "html, body { margin: 0; padding: 0; overflow: hidden; height: 100%; width: 100%; background: #000 }",
+    "#unity-canvas { width: 100vw; height: 100vh; display: block; background: #000 }",
+    "#loading-text { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); color: #fff; font: 24px Arial; text-align: center; z-index: 10; width: 90% }",
+    "#unity-container { width: 100%; height: 100%; position: fixed; top: 0; left: 0 }",
+    "#unity-loading-bar { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: none }",
+    "#unity-logo { width: 154px; height: 130px; background: url('" + CUPHEAD_RAW_BASE + "TemplateData/unity-logo-dark.png') no-repeat center }",
+    "#unity-progress-bar-empty { width: 141px; height: 18px; margin-top: 10px; margin-left: 6.5px; background: url('" + CUPHEAD_RAW_BASE + "TemplateData/progress-bar-empty-dark.png') no-repeat center }",
+    "#unity-progress-bar-full { width: 0%; height: 18px; margin-top: 10px; background: url('" + CUPHEAD_RAW_BASE + "TemplateData/progress-bar-full-dark.png') no-repeat center }",
+    "#unity-warning { position: absolute; left: 50%; top: 5%; transform: translateX(-50%); background: white; padding: 10px; display: none; max-width: 90% }"
+  ].join("\n");
+  function isCupheadPage(target) {
+    if (!target || target.protocol !== "https:") return false;
+    if (target.hostname.toLowerCase() !== "wasm.rip") return false;
+    return /^[/]files[/]cuphead(?:[/]index[.]html)?[/]?$/i.test(target.pathname);
+  }
+  // Map a path below "<frame>/cuphead/" to an allowed repository file name.
+  function cupheadFile(rel) {
+    const build = /^Build[/]Cuphead[.](loader[.]js|framework[.]js|wasm|data[.]([0-9]{3}))$/i.exec(rel);
+    if (build) {
+      if (build[2]) {
+        const part = Number(build[2]);
+        if (!Number.isInteger(part) || part < 1 || part > CUPHEAD_DATA_PARTS) return null;
+        return "Build/Cuphead.data." + String(part).padStart(3, "0");
+      }
+      if (/^loader/i.test(build[1])) return "Build/Cuphead.loader.js";
+      if (/^framework/i.test(build[1])) return "Build/Cuphead.framework.js";
+      return "Build/Cuphead.wasm";
+    }
+    if (rel === "StreamingAssets/UnityServicesProjectConfiguration.json") return rel;
+    return null;
+  }
+  // Return the file path below the Cuphead <base> for a same-origin request
+  // shaped like <root>/scramjet/<window>/<frame>/cuphead/<path>.
+  function cupheadRelativePath(pathname) {
+    const marker = "/scramjet/";
+    const at = pathname.indexOf(marker);
+    if (at < 0) return null;
+    const parts = pathname.slice(at + marker.length).split("/");
+    if (parts.length < 4 || parts[2] !== "cuphead") return null;
+    let rel;
+    try { rel = decodeURIComponent(parts.slice(3).join("/")); } catch { return null; }
+    if (!rel || rel.startsWith("/") || rel.includes("\\")) return null;
+    if (rel.split("/").some((part) => !part || part === "." || part === "..")) return null;
+    return rel;
+  }
+  function cupheadContentType(file) {
+    if (/[.]wasm$/i.test(file)) return "application/wasm";
+    if (/[.]js$/i.test(file)) return "application/javascript; charset=utf-8";
+    if (/[.]json$/i.test(file)) return "application/json; charset=utf-8";
+    return "application/octet-stream";
+  }
+  async function cupheadAssetResponse(event, rel) {
+    const request = event.request;
+    if (request.method !== "GET" && request.method !== "HEAD") return null;
+    const notFound = () => new Response("Not found", {
+      status: 404,
+      headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }
+    });
+    const file = cupheadFile(rel);
+    if (!file) return notFound();
+    const upstream = CUPHEAD_RAW_BASE + file.split("/").map(encodeURIComponent).join("/");
+    let response = null;
+    if (!(request.signal && request.signal.aborted)) {
+      try {
+        const direct = await fetch(upstream, {
+          method: request.method,
+          credentials: "omit",
+          cache: "no-store",
+          signal: request.signal
+        });
+        if (direct.ok) response = direct;
+        else if (direct.status === 404) {
+          try { await direct.body?.cancel(); } catch { /* no body */ }
+          return notFound();
+        } else try { await direct.body?.cancel(); } catch { /* no body */ }
+      } catch (error) {
+        if (request.signal?.aborted || error?.name === "AbortError") {
+          return new Response(null, { status: 499 });
+        }
+      }
+    }
+    if (!response) {
+      // raw.githubusercontent.com may be blocked on some networks; fetch the
+      // same file through the frame's relay route. A worker that was stopped and
+      // restarted has an empty controller table until a page answers its revive
+      // message. Ask the page to revive the route and retry, so a relay-only
+      // load recovers instead of failing with "Cannot read properties of
+      // undefined (reading 'rpc')" while the route is missing.
+      const url = new URL(request.url);
+      const at = url.pathname.indexOf("/cuphead/");
+      const prefix = at > 0 ? url.origin + url.pathname.slice(0, at + 1) : "";
+      const routed = prefix.includes("/scramjet/") ? prefix + encodeURIComponent(upstream) : "";
+      const retryDelays = [0, 800, 1600, 3200];
+      if (routed) {
+        for (let attempt = 0; attempt < retryDelays.length && !response; attempt++) {
+          if (retryDelays[attempt]) await new Promise((resolve) => setTimeout(resolve, retryDelays[attempt]));
+          try {
+            const relayed = await self.$scramjetController.route({
+              request: new Request(routed, { method: "GET", headers: { accept: "*/*" } }),
+              clientId: event.clientId || undefined
+            });
+            if (relayed && relayed.ok) {
+              response = relayed;
+            } else if (relayed && relayed.status === 404) {
+              try { await relayed.body?.cancel(); } catch { /* no body */ }
+              return notFound();
+            } else {
+              if (relayed) try { await relayed.body?.cancel(); } catch { /* no body */ }
+              console.warn("[Seuss proxy] Cuphead relay attempt failed:", file, "HTTP " + (relayed ? relayed.status : "none"));
+            }
+          } catch (error) {
+            console.warn("[Seuss proxy] Cuphead relay fetch failed:", file, error);
+          }
+          if (!response) {
+            try {
+              const clients = await self.clients.matchAll({ includeUncontrolled: true });
+              for (const client of clients) client.postMessage({ $controller$swrevive: {} });
+            } catch { /* no clients */ }
+          }
+        }
+      }
+    }
+    if (!response) {
+      console.warn("[Seuss proxy] Cuphead file unavailable:", file);
+      return new Response("Cuphead file is not available: " + file, {
+        status: 502,
+        headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }
+      });
+    }
+    const headers = {
+      "Content-Type": cupheadContentType(file),
+      "Cache-Control": "no-store"
+    };
+    const length = response.headers.get("content-length");
+    if (length && !response.headers.get("content-encoding")) headers["Content-Length"] = length;
+    return new Response(request.method === "HEAD" ? null : response.body, {
+      status: 200,
+      headers
+    });
+  }
+  function cupheadPageHtml(baseUrl) {
+    return `<!DOCTYPE html>
+<html lang="en-us">
+<head>
+<base href="${baseUrl}">
+<meta charset="utf-8">
+<title>Unity WebGL Player | Cuphead</title>
+<style>
+${CUPHEAD_STYLE}
+</style>
+<script>/* readFrame() in search-client.js treats same-origin HTML without $scramjet as a lost route; this page is intentional. */ window.$scramjet = window.$scramjet || { cupheadFastPath: true };</script>
+</head>
+<body>
+<div id="loading-text">LOADING... 0 / ${CUPHEAD_DATA_PARTS + 1}</div>
+<div id="unity-container" class="unity-desktop" hidden>
+<canvas id="unity-canvas" tabindex="-1"></canvas>
+<div id="unity-loading-bar">
+<div id="unity-logo"></div>
+<div id="unity-progress-bar-empty">
+<div id="unity-progress-bar-full"></div>
+</div>
+</div>
+<div id="unity-warning"> </div>
+</div>
+<script>
+var container = document.querySelector("#unity-container");
+var canvas = document.querySelector("#unity-canvas");
+var loadingBar = document.querySelector("#unity-loading-bar");
+var progressBarFull = document.querySelector("#unity-progress-bar-full");
+var warningBanner = document.querySelector("#unity-warning");
+var loadingText = document.querySelector("#loading-text");
+var partsTotal = ${CUPHEAD_DATA_PARTS + 1};
+var dataParts = ${CUPHEAD_DATA_PARTS};
+
+function unityShowBanner(msg, type) {
+  function updateBannerVisibility() {
+    warningBanner.style.display = warningBanner.children.length ? "block" : "none";
+  }
+  var div = document.createElement("div");
+  div.innerHTML = msg;
+  warningBanner.appendChild(div);
+  if (type == "error") div.style = "background: red; padding: 10px;";
+  else if (type == "warning") {
+    div.style = "background: yellow; padding: 10px;";
+    setTimeout(function () {
+      warningBanner.removeChild(div);
+      updateBannerVisibility();
+    }, 5000);
+  }
+  updateBannerVisibility();
+}
+
+function fetchWithRetry(url) {
+  var attempt = 0;
+  function run() {
+    return fetch(url, { cache: "no-store" }).then(function (response) {
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      var want = Number(response.headers.get("content-length") || 0);
+      return response.arrayBuffer().then(function (data) {
+        if (!data || !data.byteLength) throw new Error("Empty file");
+        if (want && data.byteLength !== want) throw new Error("Short file: " + data.byteLength + " of " + want + " bytes");
+        return data;
+      });
+    }).catch(function (error) {
+      attempt++;
+      if (attempt >= 5) throw error;
+      console.warn("[Cuphead] retrying " + url + " (" + attempt + ")", error);
+      return new Promise(function (resolve) { setTimeout(resolve, 600 * attempt); }).then(run);
+    });
+  }
+  return run();
+}
+
+function loadAll(urls) {
+  var files = [];
+  function next(index) {
+    if (index >= urls.length) return Promise.resolve(files);
+    return fetchWithRetry(urls[index]).then(function (data) {
+      files.push(data);
+      loadingText.textContent = "LOADING... " + files.length + " / " + partsTotal;
+      return next(index + 1);
+    });
+  }
+  return next(0);
+}
+
+var urls = [];
+for (var i = 1; i <= dataParts; i++) urls.push("Build/Cuphead.data." + String(i).padStart(3, "0"));
+urls.push("Build/Cuphead.wasm");
+
+loadAll(urls).then(function (files) {
+  var dataUrl = URL.createObjectURL(new Blob(files.slice(0, dataParts)));
+  var wasmUrl = URL.createObjectURL(new Blob([files[dataParts]], { type: "application/wasm" }));
+  files = null;
+  container.hidden = false;
+  loadingText.style.display = "none";
+  var buildUrl = "Build";
+  var config = {
+    dataUrl: dataUrl,
+    frameworkUrl: buildUrl + "/Cuphead.framework.js",
+    codeUrl: wasmUrl,
+    streamingAssetsUrl: new URL("StreamingAssets/", document.baseURI).href,
+    companyName: "crackers",
+    productName: "Cuphead",
+    productVersion: "1.0",
+    showBanner: unityShowBanner
+  };
+  if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
+    var meta = document.createElement("meta");
+    meta.name = "viewport";
+    meta.content = "width=device-width, height=device-height, initial-scale=1.0, user-scalable=no";
+    document.getElementsByTagName("head")[0].appendChild(meta);
+    container.className = "unity-mobile";
+  } else {
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      canvas.style.width = window.innerWidth + "px";
+      canvas.style.height = window.innerHeight + "px";
+    }
+    resizeCanvas();
+    window.addEventListener("resize", resizeCanvas);
+  }
+  loadingBar.style.display = "block";
+  var script = document.createElement("script");
+  script.src = buildUrl + "/Cuphead.loader.js";
+  script.onload = function () {
+    createUnityInstance(canvas, config, function (progress) {
+      progressBarFull.style.width = 100 * progress + "%";
+    }).then(function () {
+      loadingBar.style.display = "none";
+      if (loadingText) loadingText.remove();
+    }).catch(function (message) {
+      loadingText.style.display = "block";
+      loadingText.textContent = "Cuphead failed to start: " + message;
+      loadingText.style.fontSize = "18px";
+      loadingBar.style.display = "none";
+      console.error(message);
+    });
+  };
+  script.onerror = function () {
+    loadingText.style.display = "block";
+    loadingText.textContent = "Could not load the game loader.";
+    loadingText.style.fontSize = "24px";
+    loadingBar.style.display = "none";
+  };
+  document.body.appendChild(script);
+}).catch(function (error) {
+  loadingText.style.display = "block";
+  loadingText.textContent = "Could not load Cuphead: " + (error && error.message ? error.message : error);
+  loadingText.style.fontSize = "18px";
+  console.error(error);
+});
+<\/script>
+</body>
+</html>`;
+  }
+  function cupheadPageResponse(event) {
+    const baseUrl = new URL("./cuphead/", event.request.url).href;
+    const response = new Response(cupheadPageHtml(baseUrl), {
+      status: 200,
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "no-store"
+      }
+    });
+    return withIsolation(response);
+  }
   // PEAK's hosted page on truffled.lol (also embedded by the wasm.rip wrapper
   // page) still points its CDN base at the old wasmdotrip/Peak-Port repo, which
   // was removed. The port now lives in AlexBoops/peak-port; rewrite the CDN
@@ -1987,6 +2314,10 @@ Promise.all([
       // runtime, and its Build files come from the worker under the frame path.
       if (event.request.mode === "navigate") {
         const pageTarget = encodedTarget(event.request.url);
+        if (pageTarget && isCupheadPage(pageTarget)) {
+          event.respondWith(cupheadPageResponse(event));
+          return;
+        }
         if (pageTarget && isRepoPage(pageTarget)) {
           event.respondWith(repoPageResponse(event));
           return;
@@ -1995,6 +2326,11 @@ Promise.all([
       if ((event.request.method === "GET" || event.request.method === "HEAD") &&
           probeUrl.origin === self.location.origin &&
           probeUrl.pathname.startsWith(root.pathname)) {
+        const cupheadRel = cupheadRelativePath(probeUrl.pathname);
+        if (cupheadRel) {
+          event.respondWith(cupheadAssetResponse(event, cupheadRel));
+          return;
+        }
         const repoRel = repoRelativePath(probeUrl.pathname);
         if (repoRel) {
           event.respondWith(repoAssetResponse(event, repoRel));
